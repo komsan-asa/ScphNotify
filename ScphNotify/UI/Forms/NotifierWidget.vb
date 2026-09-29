@@ -362,10 +362,24 @@ Public Class NotifierWidget
         Activate()
     End Sub
 
-    Private Sub HideToTray()
+    ''' <summary>
+    ''' ย่อลงถาดระบบ — โปรแกรมยังทำงานและยังเฝ้ารอการเรียกผู้ป่วยอยู่
+    ''' </summary>
+    ''' <param name="explainNotExited">
+    ''' True = ผู้ใช้กด "ออกจากโปรแกรม" ขณะแถบแจ้งเตือนแสดงอยู่ ต้องบอกให้รู้ว่ายังไม่ได้ปิดจริง
+    ''' ไม่งั้นจะนึกว่าปิดไปแล้วทั้งที่ยังทำงานอยู่
+    ''' </param>
+    Private Sub HideToTray(Optional explainNotExited As Boolean = False)
         Hide()
         trayIcon.Visible = True
-        If Not _balloonShown Then
+        If explainNotExited Then
+            _balloonShown = True
+            trayIcon.BalloonTipIcon = ToolTipIcon.Info
+            trayIcon.BalloonTipTitle = "ย่อลงถาดระบบแล้ว — ยังไม่ได้ปิดโปรแกรม"
+            trayIcon.BalloonTipText = "ระบบยังเฝ้ารอการเรียกผู้ป่วยอยู่" & Environment.NewLine &
+                                      "ถ้าต้องการปิดจริง คลิกขวาที่ไอคอนในถาดระบบ แล้วเลือกออกจากโปรแกรม"
+            trayIcon.ShowBalloonTip(6000)
+        ElseIf Not _balloonShown Then
             _balloonShown = True
             trayIcon.BalloonTipIcon = ToolTipIcon.Info
             trayIcon.BalloonTipTitle = "SCPH Notify ยังทำงานอยู่"
@@ -459,8 +473,17 @@ Public Class NotifierWidget
         DbConfigDialog.ShowConfig(If(Visible, Me, Nothing))
     End Sub
 
+    ''' <summary>
+    ''' ขณะที่แถบแจ้งเตือนแสดงอยู่ เมนูนี้ย่อลงถาดระบบแทนการปิดโปรแกรม
+    ''' กันเจ้าหน้าที่เผลอปิดระบบเรียกผู้ป่วยทิ้งกลางวันทำการ (เหมือนกดกากบาทที่แถบ)
+    ''' จะปิดจริงต้องสั่งจากเมนูของไอคอนในถาดระบบ ซึ่งเป็นการตั้งใจปิดชัดเจน
+    ''' </summary>
     Private Sub miExit_Click(sender As Object, e As EventArgs) Handles miExit.Click
-        ExitApplication()
+        If Visible Then
+            HideToTray(explainNotExited:=True)
+        Else
+            ExitApplication()
+        End If
     End Sub
 
     Private Sub trayIcon_DoubleClick(sender As Object, e As EventArgs) Handles trayIcon.DoubleClick
