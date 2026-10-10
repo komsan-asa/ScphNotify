@@ -77,6 +77,14 @@ Public Class DbConfigDialog
         End Try
     End Function
 
+    ''' <summary>
+    ''' ตรวจว่าฐานข้อมูลมีตาราง/คอลัมน์/ฟังก์ชันครบตามที่ระบบต้องใช้
+    ''' อยู่ในหน้านี้เพราะผ่านด่านล็อกอินผู้ดูแลระบบมาแล้ว และเป็นงานของผู้ดูแลฐานข้อมูลโดยตรง
+    ''' </summary>
+    Private Sub btnSchema_Click(sender As Object, e As EventArgs) Handles btnSchema.Click
+        DbSchemaDialog.ShowCheck(Me)
+    End Sub
+
     Private Async Sub btnTest_Click(sender As Object, e As EventArgs) Handles btnTest.Click
         Dim s = ReadForm()
         If Not ValidateInput(s) Then Return

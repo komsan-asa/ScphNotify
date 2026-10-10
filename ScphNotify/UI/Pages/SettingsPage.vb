@@ -31,7 +31,6 @@ Public Class SettingsPage
         Dim cfg = AppConfig.Current
         nudInterval.Value = Math.Max(nudInterval.Minimum, Math.Min(nudInterval.Maximum, CDec(cfg.RefreshSeconds)))
         nudIdle.Value = Math.Max(nudIdle.Minimum, Math.Min(nudIdle.Maximum, CDec(cfg.Security.AdminIdleLogoutMinutes)))
-        tgTopMost.Checked = cfg.WidgetTopMost
 
         ' ปุ่มออกจากระบบมีความหมายเฉพาะตอนที่ล็อกอินผู้ดูแลอยู่
         btnLogout.Visible = AppSession.IsAdminSignedIn
@@ -67,7 +66,6 @@ Public Class SettingsPage
             Dim cfg = AppConfig.Current
             cfg.RefreshSeconds = CInt(nudInterval.Value)
             cfg.Security.AdminIdleLogoutMinutes = CInt(nudIdle.Value)
-            cfg.WidgetTopMost = tgTopMost.Checked
             AppSession.Monitor.IntervalSeconds = cfg.RefreshSeconds
             AppConfig.Save()
 

@@ -316,6 +316,42 @@ Public Class DemoHosRepository
         Return Delay(list)
     End Function
 
+    '── ตรวจโครงสร้างฐานข้อมูล (ข้อมูลสมมติ) ──
+    ' จงใจให้ขาดบางอย่าง จะได้เห็นหน้าจอทั้งกรณีครบ ขาดคอลัมน์ และไม่พบ
+
+    Public Function GetTableNamesAsync() As Task(Of HashSet(Of String)) Implements IHosRepository.GetTableNamesAsync
+        Dim names = DbSchemaSpec.All().
+            Where(Function(s) s.Kind = DbObjectKind.Table AndAlso s.Name <> "depcode_occupational").
+            Select(Function(s) s.Name.ToLowerInvariant())
+        Return Delay(New HashSet(Of String)(names, StringComparer.Ordinal))
+    End Function
+
+    Public Function GetColumnNamesAsync(table As String) As Task(Of HashSet(Of String)) Implements IHosRepository.GetColumnNamesAsync
+        Dim spec = DbSchemaSpec.All().FirstOrDefault(Function(s) String.Equals(s.Name, table, StringComparison.OrdinalIgnoreCase))
+        Dim cols As New HashSet(Of String)(StringComparer.Ordinal)
+        If spec IsNot Nothing Then
+            For Each c In spec.Columns
+                ' สมมติว่าตารางคัดกรองยังไม่มีคอลัมน์ dust_pm (เพิ่มทีหลังในรุ่น 2026)
+                If spec.Name = "opdscreen_occupational" AndAlso c.Name = "dust_pm" Then Continue For
+                cols.Add(c.Name.ToLowerInvariant())
+            Next
+        End If
+        Return Delay(cols)
+    End Function
+
+    Public Function GetRoutineNamesAsync() As Task(Of HashSet(Of String)) Implements IHosRepository.GetRoutineNamesAsync
+        Return Delay(New HashSet(Of String)({"thaicvriskcal", "htdmchecklabcomplete", "thaidateshort"}, StringComparer.Ordinal))
+    End Function
+
+    Public Function GetSchemaNamesAsync() As Task(Of HashSet(Of String)) Implements IHosRepository.GetSchemaNamesAsync
+        Return Delay(New HashSet(Of String)({"hos", "hosxp_gateway", "information_schema"}, StringComparer.Ordinal))
+    End Function
+
+    Public Function ExecuteSchemaDdlAsync(sql As String) As Task Implements IHosRepository.ExecuteSchemaDdlAsync
+        ' โหมดสาธิตไม่แก้อะไรจริง
+        Return Task.CompletedTask
+    End Function
+
     Public Function GetStorageValueAsync(computerName As String, section As String, key As String) As Task(Of String) Implements IHosRepository.GetStorageValueAsync
         Dim v As String = Nothing
         _storage.TryGetValue($"{section}|{key}", v)

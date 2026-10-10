@@ -15,7 +15,7 @@
 ; publish.ps1 อ่าน <Version> จาก .vbproj แล้วส่งมาทาง /DAppVersion เลขรุ่นจึงมีที่เดียว
 ; ค่าข้างล่างใช้เฉพาะตอนเปิดไฟล์นี้ใน Inno Setup Compiler แล้วกด Build เอง
 #ifndef AppVersion
-  #define AppVersion "2.0.0.0"
+  #define AppVersion "2.1.1.0"
 #endif
 #ifndef WithSettings
   #define WithSettings "0"
@@ -45,8 +45,9 @@ UninstallDisplayName={#AppTitle}
 DisableProgramGroupPage=yes
 ; ติดตั้งทับตอนโปรแกรมเปิดค้างอยู่ได้ ไม่ต้องให้ผู้ใช้ไปไล่ปิดเอง
 ; (โปรแกรมเปิดค้างเป็นแถบลอย/ไอคอนถาดระบบ ผู้ใช้มักลืมว่าเปิดอยู่)
-CloseApplications=yes
-CloseApplicationsFilter=*.exe
+; CloseApplications=yes   ← ปิดไม่ลงกับโปรแกรมที่ซ่อนที่ถาดระบบ — ใช้ close-running.iss แทน
+CloseApplications=no
+; CloseApplicationsFilter=*.exe
 RestartApplications=no
 ; ปิดคำเตือนตอนคอมไพล์เรื่อง "ลง Program Files ด้วยสิทธิ์ผู้ดูแลระบบ แต่ไปเขียน HKCU"
 ; รู้อยู่แล้วและอธิบายไว้ที่ [Registry] ข้างล่าง ปล่อยไว้จะกลายเป็น error ของ publish.ps1
@@ -89,3 +90,7 @@ Name: "desktopicon"; Description: "สร้างไอคอนบนหน้
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "เปิด {#AppTitle} เลย"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// บังคับปิดโปรแกรมรุ่นเดิมที่กำลังทำงาน ก่อนติดตั้ง/ถอนการติดตั้ง (ต้นฉบับใน _shared\AutoUpdate — ผู้ใช้กำหนด 10 ต.ค. 2569)
+#include "..\..\_shared\AutoUpdate\close-running.iss"

@@ -120,6 +120,15 @@ Public NotInheritable Class Theme
         Return CSng(value * Compat.DpiOf(ctrl) / 96.0)
     End Function
 
+    ''' <summary>
+    ''' สเกลตาม DPI อย่างเดียว ไม่คูณขนาดตัวอักษรที่ผู้ใช้เลือก — ใช้กับกรอบแถบสถานะ (NotifierWidget)
+    ''' เพื่อให้แถบของทุกโปรแกรมในชุดกว้าง/สูงเท่ากันบนจอเดียวกัน แม้แต่ละโปรแกรมตั้งขนาดตัวอักษรต่างกัน (ผู้ใช้กำหนด 10 ต.ค. 2569)
+    ''' (โปรแกรมนี้ยังไม่มีตัวเลือกขนาดตัวอักษร — แยกไว้ให้ชื่อตรงกับ Metrics.ScaleDpi ของ LabEncode จะได้ค้นหา/เทียบกันได้)
+    ''' </summary>
+    Public Shared Function ScaleDpi(ctrl As Control, value As Integer) As Integer
+        Return CInt(Math.Round(value * Compat.DpiOf(ctrl) / 96.0))
+    End Function
+
     Public Shared Function Blend(baseColor As Color, overlay As Color, amount As Double) As Color
         amount = Math.Max(0, Math.Min(1, amount))
         ' แปลงเป็น Integer ก่อน (Byte - Byte ใน VB จะ overflow เมื่อผลติดลบ)

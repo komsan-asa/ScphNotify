@@ -6,6 +6,9 @@
 '''   ScphNotify.exe --demo     โหมดสาธิต (ข้อมูลสมมติ ไม่ต่อฐานข้อมูล)
 '''   ScphNotify.exe --dbconfig โหมดกู้คืน: เปิดหน้าตั้งค่าฐานข้อมูลโดยไม่ต้องล็อกอิน
 '''                             (ใช้เมื่อต่อฐานข้อมูลไม่ได้จนล็อกอินตรวจสิทธิ์ไม่ได้)
+'''   ScphNotify.exe --updated-from 2.1.0.0
+'''                             สคริปต์ติดตั้งรุ่นใหม่ของ AutoUpdate kit ส่งมาตอนเปิดโปรแกรมใหม่หลังอัพเดท — ไม่มีผลที่นี่
+'''                             (kit อ่านผลจาก state.json เอง แล้วแถบสถานะรายงาน "อัพเดทเป็นรุ่น x.y.z แล้ว" ดู NotifierWidget.Update.vb)
 ''' </summary>
 Friend Module Program
 
@@ -31,6 +34,7 @@ Friend Module Program
             AddHandler Application.ThreadException, AddressOf OnThreadException
 
             AppConfig.Load()
+            AppUpdate.Init()   ' ตัวตรวจรุ่นใหม่ — สร้างจากค่าใน appsettings.json (ตรวจจริงเมื่อแถบสถานะเปิด)
             Dim demo = args.Any(Function(a) a.Equals("--demo", StringComparison.OrdinalIgnoreCase) OrElse
                                             a.Equals("/demo", StringComparison.OrdinalIgnoreCase))
             AppSession.Initialize(demo)
@@ -50,6 +54,7 @@ Friend Module Program
                 Application.Run(widget)
             Finally
                 signal?.Dispose()
+                AppUpdate.Shutdown()
             End Try
         End Using
     End Sub

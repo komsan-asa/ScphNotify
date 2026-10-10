@@ -1,11 +1,18 @@
-﻿''' <summary>
-''' แถบแจ้งเตือนลอยอยู่บนสุด (แทน dialogMain เดิม)
-''' - แสดงผู้ป่วยที่ถูกเรียกที่เครื่องนี้ + ป้ายแจ้งเตือนสำคัญ
-''' - คลิก = เปิดหน้าต่างหลัก, ลากเพื่อย้ายตำแหน่ง, คลิกขวา = เมนู, ปิด = ซ่อนไปที่ถาดระบบ
+''' <summary>
+''' แถบสถานะมุมขวาบน (แทน dialogMain เดิม) — หน้าตาหลักของโปรแกรม แบบเดียวกับ CompactBar ของ LabEncode / LrCertify
+''' - แสดงผู้ป่วยที่ถูกเรียกที่เครื่องนี้ + ป้ายแจ้งเตือนสำคัญ · คลิก/ดับเบิลคลิก = เปิดหน้าต่างหลัก · ลากเพื่อย้ายตำแหน่ง
+''' - เมนูคลิกขวา / ปุ่ม ⋮ / ไอคอนถาดระบบ = เมนูเดียวกัน (สร้างใน NotifierWidget.Tray.vb)
+''' - ปุ่ม × หรือ Alt+F4 = ซ่อนไว้ที่ถาดระบบ โปรแกรมยังเฝ้ารอการเรียกผู้ป่วยต่อ · ปิดจริงจากเมนู "ปิดโปรแกรม (หยุดทำงาน)…" เท่านั้น
+'''
+''' สเปคขนาดแถบสถานะ (ผู้ใช้กำหนด 10 ต.ค. 2569 — ทุกโปรแกรมในชุด):
+''' - กว้าง 518 พิกเซลจริงคงที่ทุกจอ ไม่สเกลตาม DPI และไม่ยืดตามข้อความ — ข้อความยาวเกินช่องให้วิ่ง (MarqueeText) ป้ายที่ล้นให้ยุบเป็น "+N"
+''' - สูง 52 · จุดสถานะ 10 · ไอคอน 32 · วงแหวน 28 · ปุ่ม 28 (และระยะ/มุมโค้ง) สเกลตาม DPI อย่างเดียวด้วย Theme.ScaleDpi
+''' - ไม่ TopMost — ให้หน้าต่างอื่นทับได้ เรียกกลับจากไอคอนถาดระบบ
 ''' </summary>
 Public Class NotifierWidget
 
     Private _allowClose As Boolean
+    Private _exited As Boolean
     Private _shell As MainShell
     Private _dragOrigin As Point
     Private _formOrigin As Point
@@ -15,9 +22,33 @@ Public Class NotifierWidget
     Private _occupationalOpen As Boolean
     Private _balloonShown As Boolean
     Private _lastVn As String = Nothing
+    Private _placed As Boolean
 
+    ' ป้ายแจ้งเตือนบนแถบ — สร้างใน UpdatePatient จัดให้พอดีช่องใน LayoutBar (FitChips)
+    Private ReadOnly _alertChips As New List(Of StatusChip)
+    Private ReadOnly _alertTexts As New List(Of String)
+    Private _moreChip As StatusChip
+
+    ''' <summary>ตัวเลื่อนข้อความวิ่ง — เดินเฉพาะตอนแถบแสดงอยู่และมีข้อความยาวเกินช่อง</summary>
+    Private _marquee As System.Windows.Forms.Timer
+
+    ' ---- ขนาด เป็นพิกเซลที่ 96 DPI (ตอนใช้คูณตาม DPI ด้วย S) ----
+
+    ''' <summary>ความสูงแถวหลัก เท่าแถบของทุกโปรแกรมในชุด</summary>
+    Private Const RowHeight As Integer = 52
+    ''' <summary>ความกว้างแถบ คงที่ 518 พิกเซลจริงทุกจอ ไม่สเกลตาม DPI/ตัวอักษร (ผู้ใช้กำหนด 10 ต.ค. 2569 — ทุกโปรแกรมในชุดเท่ากัน)</summary>
+    Private Const FixedCardWidth As Integer = 518
     ''' <summary>รัศมีมุม = ค่าเดียวกับมุมหน้าต่าง Windows 11 (8px) เพื่อให้เส้นขอบที่วาดเองตรงกับมุมที่ DWM ตัด</summary>
-    Private Const WidgetRadius As Single = 8.0F
+    Private Const CornerRadius As Integer = 8
+    ''' <summary>
+    ''' ตำแหน่งตั้งต้น (ขอบบน) ของแถบ — แต่ละโปรแกรมในชุดต้องไม่ซ้ำกัน เพราะเปิดหลายโปรแกรมบนเครื่องเดียว
+    ''' ScphNotify 24 · HpiPatient 84 · UseSQL-Command 144 · IPT-BW-Height 204 · LR Certify 264 · eGFR Monitor 324 · LAB Encode 384 (แถบสูง 52 เว้น 8)
+    ''' </summary>
+    Private Const DefaultTop As Integer = 24
+    Private Const DefaultRightMargin As Integer = 24
+    ''' <summary>ป้ายแจ้งเตือนบนแถบแสดงเต็มได้ไม่เกินนี้ ที่เหลือยุบเป็น "+N" (ดูครบในหน้าต่างหลัก)</summary>
+    Private Const MaxChips As Integer = 2
+
     Private Const CS_DROPSHADOW As Integer = &H20000
     Private Const WS_EX_TOOLWINDOW As Integer = &H80
 
@@ -36,37 +67,37 @@ Public Class NotifierWidget
         End Get
     End Property
 
+    ''' <summary>
+    ''' ขนาดของกรอบและชิ้นส่วนบนแถบสเกลตาม DPI อย่างเดียว (ไม่ตามขนาดตัวอักษรที่ผู้ใช้เลือก)
+    ''' แถบของทุกโปรแกรมในชุดจึงกว้าง/สูงเท่ากันเสมอ — ข้อความยาวเกินช่องจะวิ่งแทน (ผู้ใช้กำหนด 10 ต.ค. 2569)
+    ''' </summary>
+    Private Function S(value As Integer) As Integer
+        Return Theme.ScaleDpi(Me, value)
+    End Function
+
     '──────────────── Startup ────────────────
 
     Protected Overrides Sub OnLoad(e As EventArgs)
         MyBase.OnLoad(e)
         Icon = AppSession.AppIcon
-        trayIcon.Icon = AppSession.AppIcon
-        trayIcon.Text = If(AppSession.IsDemo, "SCPH Notify (โหมดสาธิต)", "SCPH Notify")
-        menuMain.Renderer = New ModernMenuRenderer()
-        TopMost = AppConfig.Current.WidgetTopMost
-        miTopMost.Checked = TopMost
+        ' ผู้ใช้ขอ (10 ต.ค. 2569): แถบสถานะของ SCPH Notify ไม่ต้องอยู่บนสุดเสมอ — ให้หน้าต่างอื่นทับได้ เรียกกลับมาจากไอคอนถาดระบบ
+        TopMost = False
 
-        miOpenMain.Image = IconPainter.ToBitmap(IconKind.External, 16, Theme.TextSecondary)
-        miOccupationalRegistry.Image = IconPainter.ToBitmap(IconKind.Briefcase, 16, Theme.TextSecondary)
-        miDbConfig.Image = IconPainter.ToBitmap(IconKind.Database, 16, Theme.TextSecondary)
-        miInterval.Image = IconPainter.ToBitmap(IconKind.Clock, 16, Theme.TextSecondary)
-        miExit.Image = IconPainter.ToBitmap(IconKind.Power, 16, Theme.Danger)
-        For Each sec In {3, 5, 10, 15, 30, 60}
-            Dim item As New ToolStripMenuItem($"{sec} วินาที") With {.Tag = sec}
-            AddHandler item.Click, AddressOf OnIntervalItemClick
-            miInterval.DropDownItems.Add(item)
-        Next
+        _marquee = New System.Windows.Forms.Timer(components) With {.Interval = 40}
+        AddHandler _marquee.Tick, AddressOf MarqueeTick
 
-        tip.SetToolTip(btnOpen, "เปิดหน้าต่างหลัก")
+        BuildTray()
+
+        tip.SetToolTip(btnOpen, "เปิดหน้าต่างโปรแกรม")
         tip.SetToolTip(btnMenu, "เมนู")
+        tip.SetToolTip(btnClose, "ซ่อนไว้ที่ถาดระบบ (โปรแกรมยังทำงานอยู่)")
         tip.SetToolTip(ring, "วินาทีที่เหลือก่อนตรวจสอบผู้ป่วยรอบถัดไป")
 
         For Each c In New Control() {Me, avatar, lblName, lblMeta, flpChips, dotStatus, ring}
             AddHandler c.MouseDown, AddressOf OnDragMouseDown
             AddHandler c.MouseMove, AddressOf OnDragMouseMove
             AddHandler c.MouseUp, AddressOf OnDragMouseUp
-            AddHandler c.DoubleClick, Sub(s, ev) ShowMainWindow()
+            AddHandler c.DoubleClick, Sub(s1, ev) ShowMainWindow()
             c.Cursor = Cursors.Hand
         Next
 
@@ -81,6 +112,8 @@ Public Class NotifierWidget
         LayoutBar()
         PlaceOnScreen()
         Monitor.Start()
+        OverviewReporter.Start(Monitor)   ' ส่งภาพรวมเข้าตารางรวมของทุกระบบ (Automated-Testing)
+        AttachUpdates()                   ' อัพเดทออนไลน์ — ตรวจ 20 วินาทีหลังเปิด แล้วทุก 4 ชั่วโมง
     End Sub
 
     Protected Overrides Sub OnHandleCreated(e As EventArgs)
@@ -92,7 +125,7 @@ Public Class NotifierWidget
 
     Private Sub UpdateRegion()
         _useRegion = True
-        Using path = Gfx.RoundedRect(New RectangleF(0, 0, Width, Height), Theme.ScaleF(Me, WidgetRadius))
+        Using path = Gfx.RoundedRect(New RectangleF(0, 0, Width, Height), S(CornerRadius))
             Region = New Region(path)
         End Using
     End Sub
@@ -103,83 +136,186 @@ Public Class NotifierWidget
         Invalidate()
     End Sub
 
-    Private Sub PlaceOnScreen()
-        Dim wa = Screen.PrimaryScreen.WorkingArea
-        Dim cfg = AppConfig.Current
-        Dim p As Point
-        If cfg.WidgetLeft.HasValue AndAlso cfg.WidgetTop.HasValue Then
-            p = New Point(cfg.WidgetLeft.Value, cfg.WidgetTop.Value)
-        Else
-            p = New Point(wa.Right - Width - Theme.Scale(Me, 24), wa.Top + Theme.Scale(Me, 24))
+    ''' <summary>ย้ายไปจอที่ DPI ต่างกัน — จัดชิ้นส่วนใหม่ตาม DPI ใหม่ (ความกว้างยังคง 518 พิกเซลจริง)</summary>
+    Protected Overrides Sub OnDpiChanged(e As DpiChangedEventArgs)
+        MyBase.OnDpiChanged(e)
+        LayoutBar()
+    End Sub
+
+    Protected Overrides Sub OnVisibleChanged(e As EventArgs)
+        MyBase.OnVisibleChanged(e)
+        ' ซ่อนอยู่ก็ไม่ต้องวิ่งข้อความ
+        If _marquee IsNot Nothing Then
+            If Visible Then ResetMarquee() Else _marquee.Stop()
         End If
-        ' ให้อยู่ในจอเสมอ
-        Dim onScreen = Screen.AllScreens.Any(Function(s) s.WorkingArea.IntersectsWith(New Rectangle(p, Size)))
-        If Not onScreen Then p = New Point(wa.Right - Width - 24, wa.Top + 24)
+    End Sub
+
+    '──────────────── ตำแหน่งบนจอ ────────────────
+
+    ''' <summary>
+    ''' วางตรงที่ผู้ใช้ลากไปวางครั้งล่าสุด — ไม่เคยลาก หรือที่เดิมหลุดจอ (ถอดจอที่สองออก) ใช้มุมขวาบน
+    ''' </summary>
+    Private Sub PlaceOnScreen()
+        _placed = True
+        Dim wa = Screen.PrimaryScreen.WorkingArea
+        Dim p As New Point(wa.Right - Width - S(DefaultRightMargin), wa.Top + S(DefaultTop))
+        Dim cfg = AppConfig.Current
+        If cfg.WidgetLeft.HasValue AndAlso cfg.WidgetTop.HasValue Then
+            Dim candidate As New Point(cfg.WidgetLeft.Value, cfg.WidgetTop.Value)
+            If MostlyOnScreen(New Rectangle(candidate, Size)) Then p = candidate
+        End If
         Location = p
+    End Sub
+
+    ''' <summary>จอเปลี่ยนระหว่างที่แถบซ่อนอยู่ (ถอดจอ เปลี่ยนความละเอียด) — ดึงกลับมาที่มุมขวาบน</summary>
+    Private Sub KeepOnScreen()
+        If MostlyOnScreen(Bounds) Then Return
+        Dim wa = Screen.PrimaryScreen.WorkingArea
+        Location = New Point(wa.Right - Width - S(DefaultRightMargin), wa.Top + S(DefaultTop))
+    End Sub
+
+    Private Shared Function MostlyOnScreen(r As Rectangle) As Boolean
+        Return Screen.AllScreens.Any(Function(sc)
+                                         Dim hit = Rectangle.Intersect(sc.WorkingArea, r)
+                                         Return hit.Width >= Math.Min(r.Width, 120) AndAlso hit.Height >= Math.Min(r.Height, 30)
+                                     End Function)
+    End Function
+
+    ''' <summary>เมนู "ย้ายแถบกลับมุมขวาบน" — ลืมตำแหน่งที่ลากไปวาง (แถบหลุดไปอยู่ที่ที่หาไม่เจอ หรือบังงาน)</summary>
+    Public Sub ResetPosition()
+        If IsDisposed Then Return
+        AppConfig.Current.WidgetLeft = Nothing
+        AppConfig.Current.WidgetTop = Nothing
+        TrySaveConfig()
+        PlaceOnScreen()
     End Sub
 
     '──────────────── Layout & paint ────────────────
 
+    ''' <summary>
+    ''' จัดชิ้นส่วนบนแถบ: การ์ดกว้างคงที่ 518 พิกเซลจริง ปุ่มชิดขวาเสมอ ช่องข้อความ = ส่วนที่เหลือ
+    ''' ป้ายแจ้งเตือนใช้ได้ไม่เกินครึ่งหนึ่งของช่อง (ล้นก็ยุบเป็น "+N") ข้อความชื่อ/รายละเอียดที่ยาวเกินช่องจะวิ่ง
+    ''' </summary>
     Private Sub LayoutBar()
+        If IsDisposed Then Return
         SuspendLayout()
-        Dim h = Theme.Scale(Me, 52)
-        Dim gap = Theme.Scale(Me, 8)
-        Dim x = Theme.Scale(Me, 10)
-        dotStatus.Location = New Point(x, (h - dotStatus.Height) \ 2)
-        x = dotStatus.Right + Theme.Scale(Me, 7)
-        avatar.Location = New Point(x, (h - avatar.Height) \ 2)
-        x = avatar.Right + gap
+        Try
+            Dim h = S(RowHeight)
+            Dim gap = S(8)
+            dotStatus.Size = New Size(S(10), S(10))
+            avatar.Size = New Size(S(32), S(32))
+            ring.Size = New Size(S(28), S(28))
+            btnOpen.Size = New Size(S(28), S(28))
+            btnMenu.Size = New Size(S(28), S(28))
+            btnClose.Size = New Size(S(28), S(28))
 
-        Dim maxText = Theme.Scale(Me, 300)
-        Dim textW = Math.Min(maxText, Math.Max(lblName.PreferredWidth, lblMeta.PreferredWidth))
-        lblName.AutoSize = lblName.PreferredWidth <= maxText
-        If Not lblName.AutoSize Then lblName.Size = New Size(maxText, lblName.PreferredHeight) : lblName.AutoEllipsis = True
-        lblMeta.AutoSize = lblMeta.PreferredWidth <= maxText
-        If Not lblMeta.AutoSize Then lblMeta.Size = New Size(maxText, lblMeta.PreferredHeight) : lblMeta.AutoEllipsis = True
-        Dim textH = lblName.Height + lblMeta.Height
-        lblName.Location = New Point(x, (h - textH) \ 2 - 1)
-        lblMeta.Location = New Point(x + 1, lblName.Bottom)
-        x += textW + gap
+            Dim x = S(10)
+            dotStatus.Location = New Point(x, (h - dotStatus.Height) \ 2)
+            x = dotStatus.Right + S(7)
+            avatar.Location = New Point(x, (h - avatar.Height) \ 2)
+            Dim textLeft = avatar.Right + gap
 
-        If flpChips.Controls.Count > 0 Then
-            ' คำนวณขนาดเอง (FlowLayoutPanel.AutoSize จะยังไม่อัปเดตระหว่าง SuspendLayout)
-            Dim chips = flpChips.Controls.Cast(Of Control)().ToList()
-            Dim chipsW = chips.Sum(Function(c) c.GetPreferredSize(Size.Empty).Width + c.Margin.Horizontal)
-            Dim chipsH = chips.Max(Function(c) c.GetPreferredSize(Size.Empty).Height)
-            flpChips.Visible = True
-            flpChips.Size = New Size(chipsW, chipsH)
-            flpChips.Location = New Point(x, (h - chipsH) \ 2)
-            x = flpChips.Right + gap
-        Else
-            flpChips.Visible = False
-        End If
+            ' ฝั่งขวา: วงแหวน + ปุ่มสามปุ่ม กว้างคงที่ · ระยะขอบขวา = เท่ากับระยะขอบซ้าย เพื่อไม่ให้เหลือพื้นที่ว่างก่อนมุมโค้ง
+            Dim cluster = gap + ring.Width + S(4) + btnOpen.Width + S(1) + btnMenu.Width + S(1) + btnClose.Width + S(8)
+            ' ความกว้างการ์ดคงที่ 518 พิกเซลจริงทุกจอ ไม่สเกลตาม DPI/ตัวอักษร (ผู้ใช้กำหนด 10 ต.ค. 2569 — ทุกโปรแกรมในชุดเท่ากัน)
+            Dim cardWidth = FixedCardWidth
+            Dim avail = Math.Max(S(40), cardWidth - textLeft - cluster)
 
-        ring.Location = New Point(x, (h - ring.Height) \ 2)
-        x = ring.Right + Theme.Scale(Me, 4)
-        btnOpen.Location = New Point(x, (h - btnOpen.Height) \ 2)
-        x = btnOpen.Right + Theme.Scale(Me, 1)
-        btnMenu.Location = New Point(x, (h - btnMenu.Height) \ 2)
-        ' ระยะขอบขวา = เท่ากับระยะขอบซ้าย เพื่อไม่ให้เหลือพื้นที่ว่างก่อนมุมโค้ง
-        x = btnMenu.Right + Theme.Scale(Me, 8)
+            Dim chips = FitChips(avail \ 2)
+            Dim textWidth = If(chips.Width > 0, Math.Max(S(40), avail - chips.Width - gap), avail)
 
-        ' ให้กรอบหดตามเนื้อหาจริง (ขั้นต่ำแค่พอไม่ให้แถบสั้นจนดูแปลกตอนไม่มีผู้ป่วย)
-        Dim newWidth = Math.Max(Theme.Scale(Me, 250), x)
-        If newWidth <> Width OrElse h <> Height Then
-            ' ถ้าแถบอยู่ครึ่งขวาของจอ ให้ยึดขอบขวาไว้ (ขยายไปทางซ้าย)
-            Dim anchorRight = IsHandleCreated AndAlso (Left + Width / 2) > Screen.FromControl(Me).WorkingArea.Left + Screen.FromControl(Me).WorkingArea.Width / 2
-            Dim right = Me.Right
-            Size = New Size(newWidth, h)
-            If anchorRight Then Left = right - newWidth
-        End If
-        ResumeLayout(False)
-        Invalidate()
+            Dim nameH = MarqueeText.LineHeight(lblName.Font)
+            Dim metaH = MarqueeText.LineHeight(lblMeta.Font)
+            Dim textTop = Math.Max(0, (h - nameH - metaH) \ 2)
+            lblName.Bounds = New Rectangle(textLeft, textTop, textWidth, nameH)
+            lblMeta.Bounds = New Rectangle(textLeft + S(1), lblName.Bottom, Math.Max(S(20), textWidth - S(1)), metaH)
+
+            x = textLeft + textWidth + gap
+            If chips.Width > 0 Then
+                flpChips.Size = chips
+                flpChips.Location = New Point(x, (h - chips.Height) \ 2)
+                x = flpChips.Right + gap
+            End If
+
+            ring.Location = New Point(x, (h - ring.Height) \ 2)
+            x = ring.Right + S(4)
+            btnOpen.Location = New Point(x, (h - btnOpen.Height) \ 2)
+            x = btnOpen.Right + S(1)
+            btnMenu.Location = New Point(x, (h - btnMenu.Height) \ 2)
+            x = btnMenu.Right + S(1)
+            btnClose.Location = New Point(x, (h - btnClose.Height) \ 2)
+
+            If cardWidth <> Width OrElse h <> Height Then
+                ' ถ้าแถบอยู่ครึ่งขวาของจอ ให้ยึดขอบขวาไว้
+                Dim keepRight = IsHandleCreated AndAlso _placed AndAlso IsOnRightHalf()
+                Dim oldRight = Right
+                Size = New Size(cardWidth, h)
+                If keepRight Then Left = oldRight - cardWidth
+            End If
+        Finally
+            ResumeLayout(False)
+        End Try
+        Invalidate(True)
+        ResetMarquee()
     End Sub
+
+    Private Function IsOnRightHalf() As Boolean
+        Dim area = Screen.FromControl(Me).WorkingArea
+        Return Left + Width \ 2 > area.Left + area.Width \ 2
+    End Function
+
+    ''' <summary>
+    ''' เลือกจำนวนป้ายที่แสดงเต็มได้ในความกว้างที่ให้ (เริ่มจากมากไปน้อย) ที่เหลือยุบเป็นป้าย "+N" พร้อม tooltip
+    ''' คืนขนาดของแถวป้าย (ว่าง = ไม่มีป้าย หรือแม้ "+N" ก็ไม่พอดี)
+    ''' </summary>
+    Private Function FitChips(maxWidth As Integer) As Size
+        Dim total = _alertTexts.Count
+        If total = 0 OrElse _moreChip Is Nothing Then
+            flpChips.Visible = False
+            Return Size.Empty
+        End If
+        Dim gapC = S(6)
+        For k = _alertChips.Count To 0 Step -1
+            Dim w = 0, h = 0, n = 0
+            For i = 0 To k - 1
+                Dim ps = _alertChips(i).GetPreferredSize(Size.Empty)
+                w += ps.Width : h = Math.Max(h, ps.Height) : n += 1
+            Next
+            Dim hidden = total - k
+            If hidden > 0 Then
+                _moreChip.Text = "+" & hidden
+                Dim ps = _moreChip.GetPreferredSize(Size.Empty)
+                w += ps.Width : h = Math.Max(h, ps.Height) : n += 1
+            End If
+            w += gapC * Math.Max(0, n - 1)
+            If w > maxWidth AndAlso k > 0 Then Continue For
+
+            If w > maxWidth Then
+                ' แม้ป้าย "+N" ป้ายเดียวก็ไม่พอดี — ไม่แสดงป้ายเลย (ดูครบในหน้าต่างหลัก)
+                For Each c In _alertChips : c.Visible = False : Next
+                _moreChip.Visible = False
+                flpChips.Visible = False
+                Return Size.Empty
+            End If
+
+            For i = 0 To _alertChips.Count - 1
+                _alertChips(i).Margin = New Padding(0, 0, gapC, 0)
+                _alertChips(i).Visible = i < k
+            Next
+            _moreChip.Margin = New Padding(0)
+            _moreChip.Visible = hidden > 0
+            tip.SetToolTip(_moreChip, If(hidden > 0, String.Join(Environment.NewLine, _alertTexts.Skip(k)), ""))
+            flpChips.Visible = True
+            Return New Size(w, h)
+        Next
+        Return Size.Empty
+    End Function
 
     Protected Overrides Sub OnPaint(e As PaintEventArgs)
         Dim g = e.Graphics
         Gfx.HighQuality(g)
         g.Clear(Theme.Surface)
-        Dim radius = Theme.ScaleF(Me, WidgetRadius)
+        Dim radius = CSng(S(CornerRadius))
         Dim r As New RectangleF(0.5F, 0.5F, Width - 1.5F, Height - 1.5F)
         If _flash > 0 Then
             Dim t = CSng(Math.Abs(Math.Sin(_flash / 6.0)))
@@ -190,7 +326,7 @@ Public Class NotifierWidget
         ' แถบสีบาง ๆ ด้านซ้ายตามสถานะ
         Dim accent = StateAccent()
         Using b As New SolidBrush(accent)
-            g.FillRectangle(b, 0, Theme.Scale(Me, 12), Theme.Scale(Me, 3), Height - Theme.Scale(Me, 24))
+            g.FillRectangle(b, 0, S(12), S(3), Height - S(24))
         End Using
     End Sub
 
@@ -210,6 +346,26 @@ Public Class NotifierWidget
         Invalidate()
     End Sub
 
+    '──────────────── ข้อความวิ่ง ────────────────
+
+    ''' <summary>ข้อความยาวเกินช่องให้วิ่ง ไม่งั้นชื่อผู้ป่วยยาว ๆ จะอ่านได้แค่ต้นชื่อ</summary>
+    Private Sub ResetMarquee()
+        If _marquee Is Nothing Then Return
+        lblName.ResetScroll()
+        lblMeta.ResetScroll()
+        If Visible AndAlso (lblName.NeedsScroll OrElse lblMeta.NeedsScroll) Then
+            _marquee.Start()
+        Else
+            _marquee.Stop()
+        End If
+    End Sub
+
+    Private Sub MarqueeTick(sender As Object, e As EventArgs)
+        Dim stepPx = Math.Max(1, S(2))
+        lblName.Scroll(stepPx)
+        lblMeta.Scroll(stepPx)
+    End Sub
+
     '──────────────── Monitor events ────────────────
 
     Private Sub OnPatientChanged(sender As Object, e As PatientChangedEventArgs)
@@ -227,6 +383,9 @@ Public Class NotifierWidget
             c.Dispose()
         Next
         flpChips.Controls.Clear()
+        _alertChips.Clear()
+        _alertTexts.Clear()
+        _moreChip = Nothing
 
         If snap Is Nothing Then
             avatar.Active = False
@@ -243,20 +402,25 @@ Public Class NotifierWidget
             lblMeta.ForeColor = Theme.TextSecondary
             tip.SetToolTip(lblName, snap.ClassicTitle)
 
-            ' หมายเหตุ: ป้ายเตือน "ไม่ได้มารับบริการวันนี้" แสดงเฉพาะในหน้าต่างหลัก ไม่แสดงบนแถบลอย
+            ' หมายเหตุ: ป้ายเตือน "ไม่ได้มารับบริการวันนี้" แสดงเฉพาะในหน้าต่างหลัก ไม่แสดงบนแถบ
             Dim alerts = snap.GetAlerts(AppSession.Display)
-            Const maxChips As Integer = 2
-            For Each a In alerts.Take(maxChips)
-                flpChips.Controls.Add(New StatusChip(a.Text, a.Level, a.Icon) With {.Compact = True, .Margin = New Padding(0, 0, 6, 0)})
+            For Each a In alerts
+                _alertTexts.Add(a.Text)
             Next
-            If alerts.Count > maxChips Then
-                Dim more As New StatusChip($"+{alerts.Count - maxChips}", AlertLevel.Neutral) With {.Compact = True, .Margin = New Padding(0)}
-                tip.SetToolTip(more, String.Join(Environment.NewLine, alerts.Skip(maxChips).Select(Function(a) a.Text)))
-                flpChips.Controls.Add(more)
+            For Each a In alerts.Take(MaxChips)
+                _alertChips.Add(New StatusChip(a.Text, a.Level, a.Icon) With {.Compact = True})
+            Next
+            If alerts.Count > 0 Then
+                ' ป้าย "+N" สร้างไว้เสมอ — LayoutBar ตัดสินว่าต้องยุบกี่ป้ายตามความกว้างที่เหลือ
+                _moreChip = New StatusChip($"+{alerts.Count}", AlertLevel.Neutral) With {.Compact = True, .Visible = False}
             End If
-            For Each c As Control In flpChips.Controls
-                AddHandler c.Click, Sub(s, ev) ShowMainWindow()
+            Dim chipControls As New List(Of Control)(_alertChips)
+            If _moreChip IsNot Nothing Then chipControls.Add(_moreChip)
+            For Each c In chipControls
+                AddHandler c.Click, Sub(s1, ev) ShowMainWindow()
                 c.Cursor = Cursors.Hand
+                c.ContextMenuStrip = _menu
+                flpChips.Controls.Add(c)
             Next
         End If
         LayoutBar()
@@ -281,9 +445,11 @@ Public Class NotifierWidget
         Invalidate()
     End Sub
 
+    ''' <summary>ทุกวินาทีจากตัวจับเวลาของ PatientMonitor — วงแหวนนับถอยหลัง และส่งต่อให้ตัวตรวจรุ่นใหม่ (ทุก 60 วินาที)</summary>
     Private Sub OnCountdown(sender As Object, e As EventArgs)
         ring.Maximum = Monitor.IntervalSeconds
         ring.Value = Monitor.SecondsRemaining
+        UpdateTick()
     End Sub
 
     Private Sub OnOccupationalRequired(sender As Object, e As OccupationalEventArgs)
@@ -291,7 +457,7 @@ Public Class NotifierWidget
         _occupationalOpen = True
         Try
             Using dlg As New OccupationalScreeningDialog(e.Target, Monitor.Current)
-                dlg.ShowDialog(If(Visible, Me, Nothing))
+                dlg.ShowDialog(DialogOwner())
             End Using
         Finally
             _occupationalOpen = False
@@ -301,7 +467,8 @@ Public Class NotifierWidget
     '──────────────── Drag / click ────────────────
 
     Private Sub OnDragMouseDown(sender As Object, e As MouseEventArgs)
-        If e.Button <> MouseButtons.Left Then Return
+        ' คลิกที่สองของดับเบิลคลิกไม่เริ่มลาก — ดับเบิลคลิกเปิดหน้าต่างหลัก แล้ว MouseUp จะไปตกที่หน้าต่างนั้นแทน
+        If e.Button <> MouseButtons.Left OrElse e.Clicks > 1 Then Return
         _mouseDown = True
         _dragged = False
         _dragOrigin = Cursor.Position
@@ -310,6 +477,12 @@ Public Class NotifierWidget
 
     Private Sub OnDragMouseMove(sender As Object, e As MouseEventArgs)
         If Not _mouseDown Then Return
+        ' ปุ่มถูกปล่อยไปตอนที่ MouseUp ไม่ได้มาถึงเรา (มีหน้าต่างอื่นเด้งขึ้นมาระหว่างกด) — จบการลากตรงนี้
+        If (Control.MouseButtons And MouseButtons.Left) = MouseButtons.None Then
+            _mouseDown = False
+            _dragged = False
+            Return
+        End If
         Dim dx = Cursor.Position.X - _dragOrigin.X
         Dim dy = Cursor.Position.Y - _dragOrigin.Y
         If Not _dragged AndAlso Math.Abs(dx) + Math.Abs(dy) < 5 Then Return
@@ -327,6 +500,7 @@ Public Class NotifierWidget
         ElseIf e.Button = MouseButtons.Left Then
             ShowMainWindow()   ' เดิม: คลิกที่ชื่อผู้ป่วยเพื่อเปิด frmMain
         End If
+        _dragged = False
     End Sub
 
     Private Shared Sub TrySaveConfig()
@@ -338,165 +512,180 @@ Public Class NotifierWidget
 
     '──────────────── Windows ────────────────
 
+    ''' <summary>หน้าต่างหลักเปิดอยู่ (ถูกสร้างและกำลังแสดง)</summary>
+    Private ReadOnly Property ShellShown As Boolean
+        Get
+            Return _shell IsNot Nothing AndAlso Not _shell.IsDisposed AndAlso _shell.Visible
+        End Get
+    End Property
+
+    ''' <summary>มีหน้าตาของโปรแกรมแสดงอยู่บนจอ (แถบ หรือหน้าต่างหลัก)</summary>
+    Private ReadOnly Property AnyShown As Boolean
+        Get
+            Return Visible OrElse ShellShown
+        End Get
+    End Property
+
+    ''' <summary>เจ้าของกล่องโต้ตอบ — หน้าตาที่แสดงอยู่ตอนนั้น (ไม่มี = กล่องกลางจอ)</summary>
+    Private Function DialogOwner() As IWin32Window
+        If Visible Then Return Me
+        If ShellShown Then Return _shell
+        Return Nothing
+    End Function
+
+    ''' <summary>เปิดหน้าต่างหลัก — แถบซ่อนไป (ปิด/ย่อหน้าต่างหลักแล้วแถบกลับมา) แบบเดียวกับ LabEncode</summary>
     Public Sub ShowMainWindow()
-        If _shell Is Nothing OrElse _shell.IsDisposed Then _shell = New MainShell()
+        If _shell Is Nothing OrElse _shell.IsDisposed Then
+            _shell = New MainShell()
+            AddHandler _shell.CollapseRequested, AddressOf OnShellCollapseRequested
+        End If
         If Not _shell.Visible Then _shell.Show()
         If _shell.WindowState = FormWindowState.Minimized Then _shell.WindowState = FormWindowState.Normal
         _shell.Activate()
         _shell.BringToFront()
+        If Visible Then Hide()
     End Sub
 
-    ''' <summary>เรียกจาก thread อื่น เมื่อผู้ใช้เปิดโปรแกรมซ้ำ</summary>
+    ''' <summary>ผู้ใช้กดปิด/ย่อหน้าต่างหลัก = ย่อกลับเป็นแถบสถานะ (CollapseToBar) ไม่ใช่ปิดโปรแกรม</summary>
+    Private Sub OnShellCollapseRequested(sender As Object, e As EventArgs)
+        If _exited Then Return
+        ShowWidget()
+    End Sub
+
+    ''' <summary>เรียกจาก thread อื่น เมื่อผู้ใช้เปิดโปรแกรมซ้ำ — แสดงหน้าตาปัจจุบัน (หน้าต่างหลักถ้าเปิดอยู่ ไม่งั้นแถบ)</summary>
     Public Sub RequestShowMainWindow()
         If IsHandleCreated AndAlso Not IsDisposed Then
-            BeginInvoke(New Action(Sub()
-                                       ShowWidget()
-                                       ShowMainWindow()
-                                   End Sub))
+            BeginInvoke(New Action(Sub() ShowCurrentFace()))
         End If
     End Sub
 
+    ''' <summary>แสดงแถบสถานะ (ตำแหน่งเดิม — หลุดจอไปแล้วดึงกลับมุมขวาบน)</summary>
     Private Sub ShowWidget()
+        If IsDisposed Then Return
+        If Not _placed Then PlaceOnScreen() Else KeepOnScreen()
         Show()
         WindowState = FormWindowState.Normal
+        BringToFront()
         Activate()
     End Sub
 
+    ''' <summary>ดับเบิลคลิกไอคอน / เปิดโปรแกรมซ้ำ: หน้าต่างหลักเปิดอยู่ = ยกขึ้นมา · ไม่งั้น = แสดงแถบสถานะ</summary>
+    Public Sub ShowCurrentFace()
+        If ShellShown Then
+            ShowMainWindow()
+        Else
+            ShowWidget()
+        End If
+    End Sub
+
+    ''' <summary>ปิดหน้าต่างหลักโดยไม่ให้แถบเด้งกลับมา (ใช้ตอนซ่อนไว้ที่ถาดระบบ / ปิดโปรแกรม)</summary>
+    Private Sub CloseShellQuietly()
+        If _shell Is Nothing OrElse _shell.IsDisposed Then Return
+        _shell.CloseQuietly()
+    End Sub
+
     ''' <summary>
-    ''' ย่อลงถาดระบบ — โปรแกรมยังทำงานและยังเฝ้ารอการเรียกผู้ป่วยอยู่
+    ''' ซ่อนไว้ที่ถาดระบบ (ทั้งแถบและหน้าต่างหลัก) — โปรแกรมยังทำงานและยังเฝ้ารอการเรียกผู้ป่วยอยู่
+    ''' ออกจากระบบผู้ดูแลด้วย (ไม่ทิ้งชื่อเซิร์ฟเวอร์ค้างให้คนถัดไปเห็น)
     ''' </summary>
-    ''' <param name="explainNotExited">
-    ''' True = ผู้ใช้กด "ออกจากโปรแกรม" ขณะแถบแจ้งเตือนแสดงอยู่ ต้องบอกให้รู้ว่ายังไม่ได้ปิดจริง
-    ''' ไม่งั้นจะนึกว่าปิดไปแล้วทั้งที่ยังทำงานอยู่
-    ''' </param>
-    Private Sub HideToTray(Optional explainNotExited As Boolean = False)
+    Public Sub HideToTray()
+        CloseShellQuietly()
+        If AppSession.IsAdminSignedIn Then AppSession.SignOutAdmin()
         Hide()
         trayIcon.Visible = True
-        If explainNotExited Then
-            _balloonShown = True
-            trayIcon.BalloonTipIcon = ToolTipIcon.Info
-            trayIcon.BalloonTipTitle = "ย่อลงถาดระบบแล้ว — ยังไม่ได้ปิดโปรแกรม"
-            trayIcon.BalloonTipText = "ระบบยังเฝ้ารอการเรียกผู้ป่วยอยู่" & Environment.NewLine &
-                                      "ถ้าต้องการปิดจริง คลิกขวาที่ไอคอนในถาดระบบ แล้วเลือกออกจากโปรแกรม"
-            trayIcon.ShowBalloonTip(6000)
-        ElseIf Not _balloonShown Then
+        If Not _balloonShown Then
             _balloonShown = True
             trayIcon.BalloonTipIcon = ToolTipIcon.Info
             trayIcon.BalloonTipTitle = "SCPH Notify ยังทำงานอยู่"
-            trayIcon.BalloonTipText = "คลิกที่ข้อความนี้ หรือดับเบิลคลิกที่ไอคอนเพื่อเปิดโปรแกรม"
+            trayIcon.BalloonTipText = "ซ่อนไว้ที่ถาดระบบแล้ว ระบบยังเฝ้ารอการเรียกผู้ป่วยอยู่" & Environment.NewLine &
+                                      "ดับเบิลคลิกที่ไอคอนเพื่อแสดงแถบสถานะอีกครั้ง"
             trayIcon.ShowBalloonTip(5000)
         End If
     End Sub
 
-    Private Sub ExitApplication()
+    ''' <summary>
+    ''' ปิดโปรแกรมจริง — ต้องยืนยัน เพราะระบบจะเลิกเฝ้ารอการเรียกผู้ป่วยจนกว่าจะเปิดใหม่
+    ''' (กันเจ้าหน้าที่เผลอปิดระบบเรียกผู้ป่วยทิ้งกลางวันทำการ)
+    ''' </summary>
+    Public Sub ExitApplication(Optional confirm As Boolean = True)
+        If _exited Then Return
+        If confirm Then
+            Dim answer = MessageBox.Show(DialogOwner(),
+                                         "ปิดโปรแกรมแล้วระบบจะไม่เฝ้ารอการเรียกผู้ป่วยที่เครื่องนี้ จนกว่าจะเปิดโปรแกรมใหม่" & Environment.NewLine &
+                                         "ต้องการปิดโปรแกรมใช่หรือไม่",
+                                         "ปิดโปรแกรม (หยุดทำงาน)", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2)
+            If answer <> DialogResult.Yes Then Return
+        End If
         _allowClose = True
-        trayIcon.Visible = False
-        Monitor.Stop()
-        TrySaveConfig()
+        ShutdownServices()
+        CloseShellQuietly()
         Application.Exit()
     End Sub
 
+    ''' <summary>หยุดบริการเบื้องหลังครั้งเดียว (ปิดจากเมนู หรือ Windows ปิดเครื่อง)</summary>
+    Private Sub ShutdownServices()
+        If _exited Then Return
+        _exited = True
+        trayIcon.Visible = False
+        Try
+            Monitor.Stop()
+        Catch
+        End Try
+        DetachUpdates()
+        OverviewReporter.Shutdown()
+        AppUpdate.Shutdown()
+        TrySaveConfig()
+    End Sub
+
+    ''' <summary>ปิดแถบ (Alt+F4 / กากบาท) = ซ่อนไว้ที่ถาดระบบ ไม่ใช่ปิดโปรแกรม — ปิดจริงเฉพาะตอนโปรแกรมปิดหรือ Windows ปิดเครื่อง</summary>
     Protected Overrides Sub OnFormClosing(e As FormClosingEventArgs)
         If Not _allowClose AndAlso e.CloseReason = CloseReason.UserClosing Then
             e.Cancel = True
             HideToTray()
             Return
         End If
-        trayIcon.Visible = False
+        ShutdownServices()
         MyBase.OnFormClosing(e)
     End Sub
 
+    ''' <summary>
+    ''' Alt+F4 ที่แถบ = ซ่อนไว้ที่ถาดระบบ — จับเองตรงนี้ด้วย เพราะหน้าต่างไม่มีกรอบบางเครื่องไม่ได้รับคำสั่งปิดจาก Alt+F4
+    ''' Enter = เปิดหน้าต่างโปรแกรม (ผู้ใช้ที่ใช้แป้นพิมพ์อย่างเดียว) · Ctrl+F6 = ตั้งค่าฐานข้อมูล (เหมือนเดิม)
+    ''' </summary>
     Protected Overrides Function ProcessCmdKey(ByRef msg As Message, keyData As Keys) As Boolean
-        If keyData = (Keys.Control Or Keys.F6) Then
-            DbConfigDialog.ShowConfig(Me)
-            Return True
-        End If
+        Select Case keyData
+            Case Keys.Alt Or Keys.F4
+                HideToTray()
+                Return True
+            Case Keys.Enter
+                ShowMainWindow()
+                Return True
+            Case Keys.Control Or Keys.F6
+                DbConfigDialog.ShowConfig(DialogOwner())
+                Return True
+        End Select
         Return MyBase.ProcessCmdKey(msg, keyData)
     End Function
 
-    '──────────────── Menu ────────────────
-
-    Private Sub menuMain_Opening(sender As Object, e As ComponentModel.CancelEventArgs) Handles menuMain.Opening
-        miShowWidget.Visible = Not Visible
-        miHideWidget.Visible = Visible
-        ' ซ่อนเมนูทะเบียนเมื่อปิดระบบคัดกรองโรคจากการทำงานในหน้าตั้งค่า
-        miOccupationalRegistry.Visible = AppSession.Display.EnableOccupational
-        For Each item In miInterval.DropDownItems.OfType(Of ToolStripMenuItem)()
-            item.Checked = CInt(item.Tag) = Monitor.IntervalSeconds
-        Next
-        miInterval.Text = $"ตรวจสอบผู้ป่วยทุก {Monitor.IntervalSeconds} วินาที"
-    End Sub
+    '──────────────── ปุ่มบนแถบ ────────────────
 
     Private Sub btnMenu_Click(sender As Object, e As EventArgs) Handles btnMenu.Click
-        menuMain.Show(btnMenu, New Point(0, btnMenu.Height + 2))
+        ShowMenu()
     End Sub
 
     Private Sub btnOpen_Click(sender As Object, e As EventArgs) Handles btnOpen.Click
         ShowMainWindow()
     End Sub
 
-    Private Sub miOpenMain_Click(sender As Object, e As EventArgs) Handles miOpenMain.Click
-        ShowMainWindow()
-    End Sub
-
-    ''' <summary>เปิดหน้าต่างหลักแล้วไปที่หน้าทะเบียนโรคจากการทำงานและ PM2.5</summary>
-    Private Sub miOccupationalRegistry_Click(sender As Object, e As EventArgs) Handles miOccupationalRegistry.Click
-        ShowMainWindow()
-        _shell?.Navigate("occupational")
-    End Sub
-
-    Private Sub miShowWidget_Click(sender As Object, e As EventArgs) Handles miShowWidget.Click
-        ShowWidget()
-    End Sub
-
-    Private Sub miHideWidget_Click(sender As Object, e As EventArgs) Handles miHideWidget.Click
+    ''' <summary>
+    ''' ปุ่ม × บนแถบ = ซ่อนไว้ที่ถาดระบบ (เหมือน Alt+F4 และเมนู "ซ่อนไว้ที่ถาดระบบ") ไม่ใช่ปิดโปรแกรม
+    ''' ระบบยังเฝ้ารอการเรียกผู้ป่วยอยู่ ดับเบิลคลิกไอคอนในถาดระบบเพื่อเปิดกลับ
+    ''' </summary>
+    Private Sub btnClose_Click(sender As Object, e As EventArgs) Handles btnClose.Click
         HideToTray()
     End Sub
 
-    Private Sub miTopMost_CheckedChanged(sender As Object, e As EventArgs) Handles miTopMost.CheckedChanged
-        TopMost = miTopMost.Checked
-        If AppConfig.Current.WidgetTopMost <> TopMost Then
-            AppConfig.Current.WidgetTopMost = TopMost
-            TrySaveConfig()
-        End If
-    End Sub
-
-    Private Sub OnIntervalItemClick(sender As Object, e As EventArgs)
-        Dim sec = CInt(DirectCast(sender, ToolStripMenuItem).Tag)
-        Monitor.IntervalSeconds = sec
-        AppConfig.Current.RefreshSeconds = sec
-        TrySaveConfig()
-        AppSession.NotifySettingsChanged()
-    End Sub
-
-    Private Sub miDbConfig_Click(sender As Object, e As EventArgs) Handles miDbConfig.Click
-        DbConfigDialog.ShowConfig(If(Visible, Me, Nothing))
-    End Sub
-
-    ''' <summary>
-    ''' ขณะที่แถบแจ้งเตือนแสดงอยู่ เมนูนี้ย่อลงถาดระบบแทนการปิดโปรแกรม
-    ''' กันเจ้าหน้าที่เผลอปิดระบบเรียกผู้ป่วยทิ้งกลางวันทำการ (เหมือนกดกากบาทที่แถบ)
-    ''' จะปิดจริงต้องสั่งจากเมนูของไอคอนในถาดระบบ ซึ่งเป็นการตั้งใจปิดชัดเจน
-    ''' </summary>
-    Private Sub miExit_Click(sender As Object, e As EventArgs) Handles miExit.Click
-        If Visible Then
-            HideToTray(explainNotExited:=True)
-        Else
-            ExitApplication()
-        End If
-    End Sub
-
-    Private Sub trayIcon_DoubleClick(sender As Object, e As EventArgs) Handles trayIcon.DoubleClick
-        ShowWidget()
-        ShowMainWindow()
-    End Sub
-
-    Private Sub trayIcon_BalloonTipClicked(sender As Object, e As EventArgs) Handles trayIcon.BalloonTipClicked
-        ShowWidget()
-    End Sub
-
     Private Sub OnSettingsChanged(sender As Object, e As EventArgs)
-        miTopMost.Checked = AppConfig.Current.WidgetTopMost
         UpdatePatient(Monitor.Current)
     End Sub
 

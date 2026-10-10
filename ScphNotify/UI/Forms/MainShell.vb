@@ -1,4 +1,8 @@
-﻿''' <summary>หน้าต่างหลัก (แทน frmMain เดิม) — เมนูด้านซ้าย + ข้อมูลผู้ป่วยด้านบน + หน้าเนื้อหา</summary>
+﻿''' <summary>
+''' หน้าต่างหลัก (แทน frmMain เดิม) — เมนูด้านซ้าย + ข้อมูลผู้ป่วยด้านบน + หน้าเนื้อหา
+''' ปุ่มปิดและปุ่มย่อหน้าต่าง = ย่อกลับเป็นแถบสถานะ (CollapseRequested → NotifierWidget แสดงแถบ) แบบเดียวกับ LabEncode
+''' หน้าต่างนี้ถูกทิ้งเมื่อปิด (NotifierWidget สร้างใหม่เมื่อเปิดครั้งถัดไป) จึงกลับสู่โหมดรอเรียกผู้ป่วยอัตโนมัติเสมอ
+''' </summary>
 Public Class MainShell
 
     Private ReadOnly _pages As New Dictionary(Of String, Control)
@@ -6,6 +10,38 @@ Public Class MainShell
     Private _lastVn As String = ""
     Private _noPatient As EmptyState
     Private _navs As Dictionary(Of NavButton, String)
+    Private _quietClose As Boolean
+
+    ''' <summary>ผู้ใช้กดปิด/ย่อหน้าต่างนี้ — ให้แถบสถานะกลับมาแทน (ไม่เกิดเมื่อโปรแกรมสั่งปิดเองด้วย CloseQuietly)</summary>
+    Public Event CollapseRequested As EventHandler
+
+    ''' <summary>ปิดหน้าต่างโดยไม่ให้แถบสถานะเด้งกลับมา (ซ่อนไว้ที่ถาดระบบ / ปิดโปรแกรม)</summary>
+    Public Sub CloseQuietly()
+        _quietClose = True
+        Close()
+    End Sub
+
+    ''' <summary>
+    ''' ปุ่มย่อ (_) บนแถบหัวหน้าต่าง = ย่อเป็นแถบสถานะ แทนการย่อลงแถบงาน — แบบ LabEncode / LrCertify
+    ''' ดักก่อน Windows ย่อหน้าต่าง แล้วปิดหน้าต่างนี้ (OnFormClosing จะขอให้แถบกลับมา)
+    ''' </summary>
+    Protected Overrides Sub WndProc(ByRef m As Message)
+        Const WM_SYSCOMMAND As Integer = &H112
+        Const SC_MINIMIZE As Long = &HF020
+        If m.Msg = WM_SYSCOMMAND AndAlso (m.WParam.ToInt64() And &HFFF0L) = SC_MINIMIZE AndAlso Visible Then
+            BeginInvoke(New MethodInvoker(AddressOf Close))
+            m.Result = IntPtr.Zero
+            Return
+        End If
+        MyBase.WndProc(m)
+    End Sub
+
+    Protected Overrides Sub OnFormClosing(e As FormClosingEventArgs)
+        MyBase.OnFormClosing(e)
+        If e.Cancel Then Return
+        ' กดปิดหน้าต่าง (หรือย่อ) = กลับเป็นแถบสถานะ · Windows ปิดเครื่อง / โปรแกรมปิดเอง = ไม่ต้อง
+        If e.CloseReason = CloseReason.UserClosing AndAlso Not _quietClose Then RaiseEvent CollapseRequested(Me, EventArgs.Empty)
+    End Sub
 
     Private ReadOnly Property Monitor As PatientMonitor
         Get

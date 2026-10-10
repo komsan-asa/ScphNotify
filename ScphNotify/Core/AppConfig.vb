@@ -202,9 +202,16 @@ Public Class AppSettings
     Public Property Dialysis As New DialysisSettings()
     ''' <summary>ความถี่ในการตรวจสอบผู้ป่วย (วินาที) — เดิมคือ nudRegister</summary>
     Public Property RefreshSeconds As Integer = 5
-    Public Property WidgetTopMost As Boolean = True
+    ' หมายเหตุ: คีย์ WidgetTopMost (แถบอยู่บนสุดเสมอ) ถูกถอดออก 10 ต.ค. 2569 — แถบสถานะไม่ TopMost อีกต่อไป
+    ' ไฟล์ตั้งค่าเก่าที่ยังมีคีย์นี้โหลดได้ตามปกติ (System.Text.Json ข้ามคีย์ที่ไม่รู้จัก)
+    ''' <summary>ตำแหน่งที่ผู้ใช้ลากแถบสถานะไปวาง (ไม่มีค่า = มุมขวาบน)</summary>
     Public Property WidgetLeft As Integer?
     Public Property WidgetTop As Integer?
+    ''' <summary>ส่งภาพรวมการทำงานเข้าตารางรวมของทุกระบบ (หน้า Automated-Testing) — ดู Services\OverviewReporter.vb</summary>
+    Public Property Overview As New LaunchLog.OverviewConfig()
+    ''' <summary>อัพเดทออนไลน์ (AutoUpdate kit) — ค่าเริ่มต้นใช้ได้เลย ไม่ต้องตั้งค่า · ดู Services\AppUpdate.vb</summary>
+    <JsonPropertyName("update")>
+    Public Property Update As New AutoUpdate.UpdateConfig()
 End Class
 
 ''' <summary>
@@ -269,6 +276,10 @@ Public NotInheritable Class AppConfig
         result.Dialysis.Months = Math.Max(1, Math.Min(36, result.Dialysis.Months))
         result.RefreshSeconds = Math.Max(3, Math.Min(120, result.RefreshSeconds))
         result.Security.AdminIdleLogoutMinutes = Math.Max(0, Math.Min(240, result.Security.AdminIdleLogoutMinutes))
+        If result.Overview Is Nothing Then result.Overview = New LaunchLog.OverviewConfig()
+        result.Overview.Normalize()
+        If result.Update Is Nothing Then result.Update = New AutoUpdate.UpdateConfig()
+        result.Update.Normalize()
         _current = result
     End Sub
 

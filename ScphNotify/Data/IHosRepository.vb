@@ -77,6 +77,21 @@ Public Interface IHosRepository
     ''' <summary>ทะเบียนผลคัดกรองโรคจากการทำงาน (ช่วงวันที่ + คำค้น HN/VN/ชื่อ)</summary>
     Function GetOccupationalRegistryAsync(fromDate As Date, toDate As Date, search As String, maxRows As Integer) As Task(Of List(Of OccupationalRecord))
 
+    '── ตรวจโครงสร้างฐานข้อมูล ──
+    ''' <summary>ชื่อตารางทั้งหมดในฐานข้อมูลที่เชื่อมต่ออยู่ (ตัวพิมพ์เล็ก)</summary>
+    Function GetTableNamesAsync() As Task(Of HashSet(Of String))
+    ''' <summary>ชื่อคอลัมน์ทั้งหมดของตารางที่ระบุ (ตัวพิมพ์เล็ก)</summary>
+    Function GetColumnNamesAsync(table As String) As Task(Of HashSet(Of String))
+    ''' <summary>ชื่อฟังก์ชัน/โพรซีเยอร์ทั้งหมดในฐานข้อมูล (ตัวพิมพ์เล็ก)</summary>
+    Function GetRoutineNamesAsync() As Task(Of HashSet(Of String))
+    ''' <summary>ชื่อฐานข้อมูลทั้งหมดบนเซิร์ฟเวอร์ที่ผู้ใช้นี้มองเห็น (ตัวพิมพ์เล็ก)</summary>
+    Function GetSchemaNamesAsync() As Task(Of HashSet(Of String))
+    ''' <summary>
+    ''' รันคำสั่งสร้าง/แก้โครงสร้าง — ใช้เฉพาะตารางเสริมของระบบคัดกรองเท่านั้น
+    ''' ตัวเรียกต้องตรวจ DbObjectOwner ให้แน่ใจก่อนว่าไม่ใช่ตารางของ HOSxP
+    ''' </summary>
+    Function ExecuteSchemaDdlAsync(sql As String) As Task
+
     '── ล็อกอินผู้ดูแลระบบ (บัญชี HOSxP ตาราง opduser) ──
     ''' <summary>ตรวจสอบชื่อผู้ใช้ + รหัสผ่าน แล้วบอกด้วยว่าติดที่ขั้นไหน</summary>
     Function AuthenticateAsync(loginName As String, password As String) As Task(Of AuthResult)

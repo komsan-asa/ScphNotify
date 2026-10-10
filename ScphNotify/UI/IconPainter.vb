@@ -42,6 +42,10 @@ Public Enum IconKind
     Lock
     Download
     Kidney
+    ''' <summary>ลูกศรขึ้น — เมนู "ย้ายแถบกลับมุมขวาบน"</summary>
+    ChevronUp
+    ''' <summary>ออกจากระบบ — เมนูเมื่อล็อกอินผู้ดูแลอยู่</summary>
+    Logout
 End Enum
 
 Public NotInheritable Class IconPainter
@@ -269,6 +273,15 @@ Public NotInheritable Class IconPainter
 
             Case IconKind.ChevronRight
                 g.DrawLines(p, {New PointF(9, 6), New PointF(15, 12), New PointF(9, 18)})
+
+            Case IconKind.ChevronUp
+                g.DrawLines(p, {New PointF(6, 15), New PointF(12, 9), New PointF(18, 15)})
+
+            Case IconKind.Logout
+                ' กรอบประตูเปิดด้านขวา + ลูกศรออก (แบบ ThemeDraw.Glyph.Logout ของ LabEncode)
+                g.DrawLines(p, {New PointF(10, 3.5F), New PointF(4.5F, 3.5F), New PointF(4.5F, 20.5F), New PointF(10, 20.5F)})
+                g.DrawLine(p, 9, 12, 20.5F, 12)
+                g.DrawLines(p, {New PointF(16, 7.5F), New PointF(20.5F, 12), New PointF(16, 16.5F)})
 
             Case IconKind.Plus
                 g.DrawLine(p, 12, 5, 12, 19)

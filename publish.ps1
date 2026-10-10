@@ -4,6 +4,11 @@
         .\publish.ps1                 สร้างโฟลเดอร์โปรแกรม (dist\app)
         .\publish.ps1 -Installer      สร้างตัวติดตั้ง .exe ต่อให้ด้วย (ต้องมี Inno Setup)
         .\publish.ps1 -Installer -NoSettings   ไม่เอา appsettings.json ติดไปกับตัวติดตั้ง
+        .\publish.ps1 -Online -Notes "แก้อะไรบ้าง"
+                                      สร้างตัวติดตั้งแล้ววางขึ้น Z:\update-online\ScphNotify (= https://scph-app.moph.go.th/update-online/ScphNotify/)
+                                      ให้เครื่องที่ติดตั้งอยู่อัพเดทเอง (AutoUpdate kit — ดู ..\_shared\AutoUpdate\README.md)
+                                      -MinVersion x.y.z.w บังคับเครื่องที่ต่ำกว่ารุ่นนั้นติดตั้ง · -SignThumbprint <SHA1> เซ็นโค้ดก่อนวาง
+                                      ชุดที่วางออนไลน์ไม่เอา appsettings.json ไปด้วยเสมอ (เครื่องลูกมีไฟล์ของตัวเองอยู่แล้ว และในไฟล์มีรหัสผ่าน)
 
     ผลลัพธ์เป็นแบบ self-contained คือรวม .NET ไว้ในตัว เครื่องปลายทางไม่ต้องลง
     .NET Desktop Runtime ก่อน — ลงแล้วเปิดใช้ได้เลย
@@ -15,8 +20,15 @@ param(
     [string]$Configuration = "Release",
     [string]$Runtime = "win-x64",
     [switch]$Installer,
-    [switch]$NoSettings
+    [switch]$NoSettings,
+    [switch]$Online,
+    [string]$Notes = "",
+    [string]$MinVersion = "",
+    [string]$SignThumbprint = "",
+    [string]$OnlineTarget = "Z:\update-online"
 )
+# วางออนไลน์ = ต้องมีตัวติดตั้ง และห้ามมีไฟล์ตั้งค่า (รหัสผ่านฐานข้อมูล) ติดไปในชุดที่ทุกเครื่องดาวน์โหลดได้
+if ($Online) { $Installer = $true; $NoSettings = $true }
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -94,5 +106,18 @@ $flag = if ($withSettings) { "1" } else { "0" }
 & $iscc "/DAppVersion=$version" "/DWithSettings=$flag" (Join-Path $root "installer\ScphNotify.iss")
 if ($LASTEXITCODE -ne 0) { throw "สร้างตัวติดตั้งไม่สำเร็จ" }
 
-Get-ChildItem (Join-Path $root "dist") -Filter *.exe |
-    ForEach-Object { Write-Host "ได้ตัวติดตั้งที่ $($_.FullName) ($([math]::Round($_.Length/1MB,1)) MB)" -ForegroundColor Green }
+$setup = Join-Path $root "dist\ScphNotify-Setup-$version.exe"
+if (Test-Path $setup) {
+    $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+    Write-Host "ได้ตัวติดตั้งที่ $setup ($([math]::Round((Get-Item $setup).Length/1MB,1)) MB)" -ForegroundColor Green
+    Write-Host "SHA-256 $hash"
+}
+
+if (-not $Online) { return }
+if (-not (Test-Path $setup)) { throw "ไม่พบตัวติดตั้ง $setup — วางขึ้น update-online ไม่ได้" }
+
+# ── วางขึ้น update-online (สคริปต์กลางของทุกโปรแกรม: _shared\AutoUpdate\release-online.ps1) ──
+# <App> = ชื่อโฟลเดอร์โปรเจกต์ ต้องตรงกับ AppUpdate.UpdateFolderName ในโปรแกรม
+$release = Join-Path $root "..\_shared\AutoUpdate\release-online.ps1"
+if (-not (Test-Path $release)) { throw "ไม่พบ $release — โปรเจกต์ต้องอยู่ใต้ D:\VB Code 2026 คู่กับโฟลเดอร์ _shared" }
+& $release -App "ScphNotify" -Version $version -SetupPath $setup -Notes $Notes -MinVersion $MinVersion -Target $OnlineTarget -SignThumbprint $SignThumbprint

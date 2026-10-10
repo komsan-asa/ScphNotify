@@ -50,7 +50,6 @@ Partial Class SettingsPage
         lblInterval = New Label()
         nudInterval = New NumericUpDown()
         lblIntervalUnit = New Label()
-        tgTopMost = New ToggleSwitch()
         cardDb = New CardPanel()
         flpDb = New FlowLayoutPanel()
         lblDbServer = New Label()
@@ -357,7 +356,6 @@ Partial Class SettingsPage
         flpApp.Controls.Add(flpInterval)
         flpApp.Controls.Add(flpIdle)
         flpApp.Controls.Add(lblIdleNote)
-        flpApp.Controls.Add(tgTopMost)
         flpApp.Dock = DockStyle.Fill
         flpApp.FlowDirection = FlowDirection.TopDown
         flpApp.Location = New Point(16, 70)
@@ -410,16 +408,6 @@ Partial Class SettingsPage
         lblIntervalUnit.Size = New Size(45, 19)
         lblIntervalUnit.TabIndex = 2
         lblIntervalUnit.Text = "วินาที"
-        '
-        'tgTopMost
-        '
-        tgTopMost.Description = "แสดงทับหน้าต่าง HOSxP ตลอดเวลา"
-        tgTopMost.Location = New Point(0, 40)
-        tgTopMost.Margin = New Padding(0)
-        tgTopMost.Name = "tgTopMost"
-        tgTopMost.Size = New Size(380, 46)
-        tgTopMost.TabIndex = 1
-        tgTopMost.Text = "แถบแจ้งเตือนอยู่บนสุดเสมอ"
         '
         'cardDb
         '
@@ -642,7 +630,6 @@ Partial Class SettingsPage
     Friend WithEvents lblInterval As Label
     Friend WithEvents nudInterval As NumericUpDown
     Friend WithEvents lblIntervalUnit As Label
-    Friend WithEvents tgTopMost As ToggleSwitch
     Friend WithEvents cardDb As CardPanel
     Friend WithEvents flpDb As FlowLayoutPanel
     Friend WithEvents lblDbServer As Label

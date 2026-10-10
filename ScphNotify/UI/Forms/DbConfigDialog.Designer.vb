@@ -31,6 +31,8 @@ Partial Class DbConfigDialog
         btnSave = New ModernButton()
         btnCancel = New ModernButton()
         btnTest = New ModernButton()
+        btnSchema = New ModernButton()
+        flpTools = New FlowLayoutPanel()
         tlpBody = New TableLayoutPanel()
         lblServer = New Label()
         lblPort = New Label()
@@ -46,6 +48,7 @@ Partial Class DbConfigDialog
         pnlHeader.SuspendLayout()
         pnlFooter.SuspendLayout()
         flpFooter.SuspendLayout()
+        flpTools.SuspendLayout()
         tlpBody.SuspendLayout()
         SuspendLayout()
         '
@@ -57,7 +60,7 @@ Partial Class DbConfigDialog
         pnlHeader.Dock = DockStyle.Top
         pnlHeader.Location = New Point(0, 0)
         pnlHeader.Name = "pnlHeader"
-        pnlHeader.Size = New Size(520, 96)
+        pnlHeader.Size = New Size(640, 96)
         pnlHeader.TabIndex = 0
         '
         'lblDesc
@@ -95,11 +98,11 @@ Partial Class DbConfigDialog
         '
         pnlFooter.BackColor = Color.FromArgb(CByte(248), CByte(250), CByte(252))
         pnlFooter.Controls.Add(flpFooter)
-        pnlFooter.Controls.Add(btnTest)
+        pnlFooter.Controls.Add(flpTools)
         pnlFooter.Dock = DockStyle.Bottom
         pnlFooter.Location = New Point(0, 488)
         pnlFooter.Name = "pnlFooter"
-        pnlFooter.Size = New Size(520, 72)
+        pnlFooter.Size = New Size(640, 72)
         pnlFooter.TabIndex = 2
         '
         'flpFooter
@@ -140,13 +143,39 @@ Partial Class DbConfigDialog
         btnCancel.TabIndex = 1
         btnCancel.Text = "ยกเลิก"
         '
+        'flpTools
+        '
+        flpTools.AutoSize = True
+        flpTools.AutoSizeMode = AutoSizeMode.GrowAndShrink
+        flpTools.Controls.Add(btnTest)
+        flpTools.Controls.Add(btnSchema)
+        flpTools.Dock = DockStyle.Left
+        flpTools.Location = New Point(0, 0)
+        flpTools.Name = "flpTools"
+        flpTools.Padding = New Padding(22, 16, 0, 16)
+        flpTools.Size = New Size(380, 72)
+        flpTools.TabIndex = 0
+        flpTools.WrapContents = False
+        '
+        'btnSchema
+        '
+        btnSchema.AutoSize = True
+        btnSchema.AutoSizeMode = AutoSizeMode.GrowAndShrink
+        btnSchema.IconKind = IconKind.Database
+        btnSchema.Kind = ButtonVariant.Secondary
+        btnSchema.Location = New Point(214, 19)
+        btnSchema.Name = "btnSchema"
+        btnSchema.Size = New Size(166, 40)
+        btnSchema.TabIndex = 1
+        btnSchema.Text = "ตรวจโครงสร้างฐานข้อมูล"
+        '
         'btnTest
         '
         btnTest.AutoSize = True
         btnTest.AutoSizeMode = AutoSizeMode.GrowAndShrink
         btnTest.IconKind = IconKind.Refresh
         btnTest.Kind = ButtonVariant.Secondary
-        btnTest.Location = New Point(28, 16)
+        btnTest.Location = New Point(25, 19)
         btnTest.Name = "btnTest"
         btnTest.Size = New Size(186, 40)
         btnTest.TabIndex = 0
@@ -189,7 +218,7 @@ Partial Class DbConfigDialog
         tlpBody.SetColumnSpan(lblPassword, 2)
         tlpBody.SetColumnSpan(txtPassword, 2)
         tlpBody.SetColumnSpan(banner, 2)
-        tlpBody.Size = New Size(520, 392)
+        tlpBody.Size = New Size(640, 392)
         tlpBody.TabIndex = 1
         '
         'lblServer
@@ -321,7 +350,7 @@ Partial Class DbConfigDialog
         AutoScaleMode = AutoScaleMode.Dpi
         BackColor = Color.White
         CancelButton = btnCancel
-        ClientSize = New Size(520, 560)
+        ClientSize = New Size(640, 560)
         Controls.Add(tlpBody)
         Controls.Add(pnlFooter)
         Controls.Add(pnlHeader)
@@ -337,6 +366,8 @@ Partial Class DbConfigDialog
         pnlHeader.PerformLayout()
         pnlFooter.ResumeLayout(False)
         pnlFooter.PerformLayout()
+        flpTools.ResumeLayout(False)
+        flpTools.PerformLayout()
         flpFooter.ResumeLayout(False)
         flpFooter.PerformLayout()
         tlpBody.ResumeLayout(False)
@@ -353,6 +384,8 @@ Partial Class DbConfigDialog
     Friend WithEvents btnSave As ModernButton
     Friend WithEvents btnCancel As ModernButton
     Friend WithEvents btnTest As ModernButton
+    Friend WithEvents btnSchema As ModernButton
+    Friend WithEvents flpTools As FlowLayoutPanel
     Friend WithEvents tlpBody As TableLayoutPanel
     Friend WithEvents lblServer As Label
     Friend WithEvents lblPort As Label

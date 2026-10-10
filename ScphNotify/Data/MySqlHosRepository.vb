@@ -789,6 +789,37 @@ Public Class MySqlHosRepository
             ps.ToArray())
     End Function
 
+    '──────────────────────── ตรวจโครงสร้างฐานข้อมูล ────────────────────────
+    ' อ่านจาก information_schema ของ MySQL/MariaDB ไม่แตะข้อมูลคนไข้
+    ' ใช้ DATABASE() แทนชื่อฐานที่ตั้งไว้ เผื่อ connection string ถูกเปลี่ยนระหว่างทาง
+
+    Private Async Function NameSetAsync(sql As String, column As String, ParamArray ps As MySqlParameter()) As Task(Of HashSet(Of String))
+        Dim rows = Await QueryAsync(sql, Function(r) StrOf(r, column), ps).ConfigureAwait(False)
+        Return New HashSet(Of String)(rows.Select(Function(s) s.Trim().ToLowerInvariant()), StringComparer.Ordinal)
+    End Function
+
+    Public Function GetTableNamesAsync() As Task(Of HashSet(Of String)) Implements IHosRepository.GetTableNamesAsync
+        Return NameSetAsync("SELECT table_name AS n FROM information_schema.tables WHERE table_schema = DATABASE()", "n")
+    End Function
+
+    Public Function GetColumnNamesAsync(table As String) As Task(Of HashSet(Of String)) Implements IHosRepository.GetColumnNamesAsync
+        Return NameSetAsync(
+            "SELECT column_name AS n FROM information_schema.columns
+              WHERE table_schema = DATABASE() AND table_name = @t", "n", P("@t", table))
+    End Function
+
+    Public Function GetRoutineNamesAsync() As Task(Of HashSet(Of String)) Implements IHosRepository.GetRoutineNamesAsync
+        Return NameSetAsync("SELECT routine_name AS n FROM information_schema.routines WHERE routine_schema = DATABASE()", "n")
+    End Function
+
+    Public Function GetSchemaNamesAsync() As Task(Of HashSet(Of String)) Implements IHosRepository.GetSchemaNamesAsync
+        Return NameSetAsync("SELECT schema_name AS n FROM information_schema.schemata", "n")
+    End Function
+
+    Public Async Function ExecuteSchemaDdlAsync(sql As String) As Task Implements IHosRepository.ExecuteSchemaDdlAsync
+        Await ExecuteAsync(sql).ConfigureAwait(False)
+    End Function
+
     '──────────────────────── app_storage ────────────────────────
 
     ' classLogin.sqlSelectDefaultSetting — คืนค่า Nothing ถ้าไม่พบ

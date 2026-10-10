@@ -31,3 +31,7 @@ build.log
 
 ## สคริปต์ช่วย push (ไม่ใช่ส่วนของโปรเจกต์)
 git-push.cmd
+
+## ข้อความ commit ชั่วคราวที่ release.cmd ใช้
+.git-commit-msg.txt
+release.cmd
