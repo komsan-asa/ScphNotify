@@ -69,6 +69,26 @@ Public Class AdminLoginDialog
         Return AuthResult.Ok(account)
     End Function
 
+    '──────────────── ปุ่ม "ตั้งค่าการเชื่อมต่อ…" ────────────────
+
+    ''' <summary>
+    ''' ตั้งค่าการเชื่อมต่อฐานข้อมูลจากหน้าล็อกอิน — เปิดได้ทันทีโดยไม่ต้องเข้าสู่ระบบ (เหมือนโหมด --dbconfig)
+    ''' เพราะถ้าค่าเชื่อมต่อผิด ก็ล็อกอินไม่ได้อยู่แล้ว (การตรวจบัญชีต้องใช้ตาราง opduser ในฐานข้อมูล)
+    ''' </summary>
+    Private Sub btnDbConfig_Click(sender As Object, e As EventArgs) Handles btnDbConfig.Click
+        If _busy Then Return
+        banner.Visible = False
+        Dim saved As Boolean
+        AdminGate.RecoveryMode = True
+        Try
+            saved = DbConfigDialog.ShowConfig(Me)
+        Finally
+            AdminGate.RecoveryMode = False
+        End Try
+        If saved Then banner.ShowMessage("บันทึกการตั้งค่าฐานข้อมูลแล้ว — เข้าสู่ระบบได้เลย", AlertLevel.Success)
+        txtUser.Focus()
+    End Sub
+
     '──────────────── เข้าสู่ระบบด้วยชื่อผู้ใช้ + รหัสผ่าน ────────────────
 
     Private Async Sub btnSignIn_Click(sender As Object, e As EventArgs) Handles btnSignIn.Click

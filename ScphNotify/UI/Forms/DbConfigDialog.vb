@@ -25,7 +25,7 @@ Public Class DbConfigDialog
         If AppSession.IsDemo Then
             banner.ShowMessage("ขณะนี้เปิดในโหมดสาธิต — ค่าที่บันทึกจะใช้เมื่อเปิดโปรแกรมแบบปกติ", AlertLevel.Info)
         ElseIf AdminGate.RecoveryMode Then
-            banner.ShowMessage("โหมดกู้คืน (--dbconfig) — เปิดโดยไม่ตรวจสิทธิ์ผู้ดูแลระบบ", AlertLevel.Warning)
+            banner.ShowMessage("เปิดโดยไม่ต้องเข้าสู่ระบบผู้ดูแล — ตรวจค่าให้ถูกก่อนบันทึก", AlertLevel.Warning)
         ElseIf AppSession.AdminUser IsNot Nothing Then
             banner.ShowMessage($"เข้าสู่ระบบโดย {AppSession.AdminUser.DisplayName}", AlertLevel.Success)
         End If

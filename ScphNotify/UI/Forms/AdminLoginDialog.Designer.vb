@@ -39,6 +39,7 @@ Partial Class AdminLoginDialog
         flpFooter = New FlowLayoutPanel()
         btnSignIn = New ModernButton()
         btnCancel = New ModernButton()
+        btnDbConfig = New ModernButton()
         tip = New ToolTip(components)
         pnlHeader.SuspendLayout()
         tlpBody.SuspendLayout()
@@ -98,18 +99,20 @@ Partial Class AdminLoginDialog
         tlpBody.Controls.Add(txtPassword, 0, 3)
         tlpBody.Controls.Add(btnHosxp, 0, 4)
         tlpBody.Controls.Add(banner, 0, 5)
+        tlpBody.Controls.Add(lblVersion, 0, 6)
         tlpBody.Dock = DockStyle.Fill
         tlpBody.Location = New Point(0, 96)
         tlpBody.Name = "tlpBody"
         tlpBody.Padding = New Padding(25, 0, 25, 8)
-        tlpBody.RowCount = 6
+        tlpBody.RowCount = 7
         tlpBody.RowStyles.Add(New RowStyle(SizeType.Absolute, 24.0F))
         tlpBody.RowStyles.Add(New RowStyle(SizeType.Absolute, 48.0F))
         tlpBody.RowStyles.Add(New RowStyle(SizeType.Absolute, 28.0F))
         tlpBody.RowStyles.Add(New RowStyle(SizeType.Absolute, 48.0F))
         tlpBody.RowStyles.Add(New RowStyle(SizeType.Absolute, 50.0F))
         tlpBody.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
-        tlpBody.Size = New Size(480, 280)
+        tlpBody.RowStyles.Add(New RowStyle(SizeType.Absolute, 22.0F))
+        tlpBody.Size = New Size(480, 304)
         tlpBody.TabIndex = 1
         '
         'lblUser
@@ -185,22 +188,36 @@ Partial Class AdminLoginDialog
         '
         pnlFooter.BackColor = Color.FromArgb(CByte(248), CByte(250), CByte(252))
         pnlFooter.Controls.Add(flpFooter)
-        pnlFooter.Controls.Add(lblVersion)
+        pnlFooter.Controls.Add(btnDbConfig)
         pnlFooter.Dock = DockStyle.Bottom
-        pnlFooter.Location = New Point(0, 376)
+        pnlFooter.Location = New Point(0, 400)
         pnlFooter.Name = "pnlFooter"
         pnlFooter.Size = New Size(480, 72)
         pnlFooter.TabIndex = 2
         '
         'lblVersion
         '
+        lblVersion.Anchor = AnchorStyles.Bottom Or AnchorStyles.Left
         lblVersion.AutoSize = True
         lblVersion.Font = New Font("Leelawadee UI", 8.5F)
         lblVersion.ForeColor = Color.FromArgb(CByte(148), CByte(163), CByte(184))
-        lblVersion.Location = New Point(28, 28)
+        lblVersion.Location = New Point(28, 278)
         lblVersion.Name = "lblVersion"
         lblVersion.Size = New Size(200, 16)
-        lblVersion.TabIndex = 0
+        lblVersion.TabIndex = 6
+        '
+        'btnDbConfig
+        '
+        btnDbConfig.AutoSize = True
+        btnDbConfig.AutoSizeMode = AutoSizeMode.GrowAndShrink
+        btnDbConfig.IconKind = IconKind.Server
+        btnDbConfig.Kind = ButtonVariant.Secondary
+        btnDbConfig.Location = New Point(25, 16)
+        btnDbConfig.Name = "btnDbConfig"
+        btnDbConfig.Size = New Size(180, 40)
+        btnDbConfig.TabIndex = 0
+        btnDbConfig.Text = "ตั้งค่าการเชื่อมต่อ..."
+        btnDbConfig.CausesValidation = False
         lblVersion.Text = "v2.0.0  ·  Developed by Komsan Asa"
         '
         'flpFooter
@@ -215,7 +232,7 @@ Partial Class AdminLoginDialog
         flpFooter.Name = "flpFooter"
         flpFooter.Padding = New Padding(0, 16, 22, 16)
         flpFooter.Size = New Size(220, 72)
-        flpFooter.TabIndex = 1
+        flpFooter.TabIndex = 2
         flpFooter.WrapContents = False
         '
         'btnSignIn
@@ -248,7 +265,7 @@ Partial Class AdminLoginDialog
         AutoScaleMode = AutoScaleMode.Dpi
         BackColor = Color.White
         CancelButton = btnCancel
-        ClientSize = New Size(480, 448)
+        ClientSize = New Size(480, 472)
         Controls.Add(tlpBody)
         Controls.Add(pnlFooter)
         Controls.Add(pnlHeader)
@@ -287,5 +304,6 @@ Partial Class AdminLoginDialog
     Friend WithEvents flpFooter As FlowLayoutPanel
     Friend WithEvents btnSignIn As ModernButton
     Friend WithEvents btnCancel As ModernButton
+    Friend WithEvents btnDbConfig As ModernButton
     Friend WithEvents tip As ToolTip
 End Class
