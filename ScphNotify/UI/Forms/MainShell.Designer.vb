@@ -37,6 +37,7 @@ Partial Class MainShell
         navLab = New NavButton()
         navCvd = New NavButton()
         navMedical = New NavButton()
+        navScreening = New NavButton()
         pnlModeBar = New Panel()
         flpMode = New FlowLayoutPanel()
         segMode = New SegmentedControl()
@@ -79,6 +80,7 @@ Partial Class MainShell
         pnlSidebar.Controls.Add(navCrossTab)
         pnlSidebar.Controls.Add(navLab)
         pnlSidebar.Controls.Add(navCvd)
+        pnlSidebar.Controls.Add(navScreening)
         pnlSidebar.Controls.Add(navMedical)
         pnlSidebar.Controls.Add(lblMenuCaption)
         pnlSidebar.Controls.Add(pnlBrand)
@@ -232,6 +234,16 @@ Partial Class MainShell
         navCvd.Size = New Size(216, 46)
         navCvd.TabIndex = 3
         navCvd.Text = "CVD Risk"
+        '
+        'navScreening
+        '
+        navScreening.Dock = DockStyle.Top
+        navScreening.IconKind = IconKind.ClipboardCheck
+        navScreening.Location = New Point(12, 208)
+        navScreening.Name = "navScreening"
+        navScreening.Size = New Size(216, 46)
+        navScreening.TabIndex = 2
+        navScreening.Text = "ที่ต้องคัดกรองในปี"
         '
         'navMedical
         '
@@ -515,6 +527,7 @@ Partial Class MainShell
     Friend WithEvents pnlSidebarLine As Panel
     Friend WithEvents navSettings As NavButton
     Friend WithEvents navDrug As NavButton
+    Friend WithEvents navScreening As NavButton
     Friend WithEvents navCrossTab As NavButton
     Friend WithEvents navLab As NavButton
     Friend WithEvents navCvd As NavButton

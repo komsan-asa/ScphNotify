@@ -7,7 +7,7 @@
 ''' สเปคขนาดแถบสถานะ (ผู้ใช้กำหนด 10 ต.ค. 2569 — ทุกโปรแกรมในชุด):
 ''' - กว้าง 518 พิกเซลจริงคงที่ทุกจอ ไม่สเกลตาม DPI และไม่ยืดตามข้อความ — ข้อความยาวเกินช่องให้วิ่ง (MarqueeText) ป้ายที่ล้นให้ยุบเป็น "+N"
 ''' - สูง 52 · จุดสถานะ 10 · ไอคอน 32 · วงแหวน 28 · ปุ่ม 28 (และระยะ/มุมโค้ง) สเกลตาม DPI อย่างเดียวด้วย Theme.ScaleDpi
-''' - ไม่ TopMost — ให้หน้าต่างอื่นทับได้ เรียกกลับจากไอคอนถาดระบบ
+''' - TopMost — ลอยอยู่บนสุดเหนือทุกโปรแกรม (ผู้ใช้ขอ 18 ธ.ค. 2569 · เดิม 10 ต.ค. 2569 ให้หน้าต่างอื่นทับได้)
 ''' </summary>
 Public Class NotifierWidget
 
@@ -80,8 +80,8 @@ Public Class NotifierWidget
     Protected Overrides Sub OnLoad(e As EventArgs)
         MyBase.OnLoad(e)
         Icon = AppSession.AppIcon
-        ' ผู้ใช้ขอ (10 ต.ค. 2569): แถบสถานะของ SCPH Notify ไม่ต้องอยู่บนสุดเสมอ — ให้หน้าต่างอื่นทับได้ เรียกกลับมาจากไอคอนถาดระบบ
-        TopMost = False
+        ' ผู้ใช้ขอ (18 ธ.ค. 2569): แถบสถานะลอยอยู่บนสุดของทุกโปรแกรม (เปลี่ยนจาก 10 ต.ค. 2569 ที่ให้หน้าต่างอื่นทับได้)
+        TopMost = True
 
         _marquee = New System.Windows.Forms.Timer(components) With {.Interval = 40}
         AddHandler _marquee.Tick, AddressOf MarqueeTick
@@ -565,6 +565,7 @@ Public Class NotifierWidget
         If Not _placed Then PlaceOnScreen() Else KeepOnScreen()
         Show()
         WindowState = FormWindowState.Normal
+        TopMost = True   ' ย้ำทุกครั้งที่แถบกลับมา — บางโปรแกรมที่ตั้งตัวเองเป็น TopMost ทีหลังจะดันแถบลงไป
         BringToFront()
         Activate()
     End Sub

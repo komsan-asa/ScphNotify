@@ -9,6 +9,8 @@ Public Class MainShell
     Private _currentKey As String = ""
     Private _lastVn As String = ""
     Private _noPatient As EmptyState
+    ''' <summary>วงแหวนหมุนทับเนื้อหา ระหว่างโหลดข้อมูลผู้ป่วยคนใหม่ (สถานะ Loading ของ PatientMonitor)</summary>
+    Private _loading As EmptyState
     Private _navs As Dictionary(Of NavButton, String)
     Private _quietClose As Boolean
 
@@ -54,7 +56,7 @@ Public Class MainShell
         Icon = AppSession.AppIcon
 
         _navs = New Dictionary(Of NavButton, String) From {
-            {navMedical, "medical"}, {navCvd, "cvd"}, {navLab, "lab"},
+            {navMedical, "medical"}, {navScreening, "screening"}, {navCvd, "cvd"}, {navLab, "lab"},
             {navCrossTab, "crosstab"}, {navLabHd, "labhd"}, {navHdCapd, "hdcapd"},
             {navDrug, "drug"}, {navSettings, "settings"}}
         For Each nav In _navs.Keys
@@ -72,11 +74,18 @@ Public Class MainShell
             .Visible = False}
         pnlContent.Controls.Add(_noPatient)
 
+        _loading = New EmptyState() With {
+            .Dock = DockStyle.Fill,
+            .BackColor = Theme.AppBackground,
+            .Visible = False}
+        pnlContent.Controls.Add(_loading)
+
         AddHandler Monitor.PatientChanged, AddressOf OnPatientChanged
         AddHandler Monitor.StateChanged, AddressOf OnMonitorStateChanged
         AddHandler Monitor.Countdown, AddressOf OnCountdown
         AddHandler Monitor.ModeChanged, AddressOf OnModeChanged
         AddHandler AppSession.SettingsChanged, AddressOf OnSettingsChanged
+        AddHandler ScreeningService.Updated, AddressOf OnScreeningUpdated
 
         toolTip.SetToolTip(segMode, "รอเรียกผู้ป่วยอัตโนมัติ = ตามการเรียกผู้ป่วย (ล็อก VN) ที่เครื่องนี้" & Environment.NewLine &
                                     "ค้นหาผู้ป่วยเอง = เลือกผู้ป่วยคนไหนก็ได้ ไม่ต้องมารับบริการวันนี้")
@@ -85,6 +94,7 @@ Public Class MainShell
         UpdateNavVisibility()
         UpdateModeBar()
         ShowPatient(Monitor.Current)
+        RefreshScreeningBadge(Monitor.Current)
         OnMonitorStateChanged(Monitor, EventArgs.Empty)
         OnCountdown(Monitor, EventArgs.Empty)
         _lastVn = If(Monitor.Current?.Vn, "")
@@ -102,6 +112,7 @@ Public Class MainShell
         RemoveHandler Monitor.Countdown, AddressOf OnCountdown
         RemoveHandler Monitor.ModeChanged, AddressOf OnModeChanged
         RemoveHandler AppSession.SettingsChanged, AddressOf OnSettingsChanged
+        RemoveHandler ScreeningService.Updated, AddressOf OnScreeningUpdated
         ' ปิดหน้าต่างนี้เมื่อไหร่ ให้กลับสู่โหมดรอเรียกผู้ป่วยอัตโนมัติเสมอ
         Monitor.SwitchToAuto()
         MyBase.OnFormClosed(e)
@@ -219,6 +230,7 @@ Public Class MainShell
         If _pages.TryGetValue(key, page) Then Return page
         Select Case key
             Case "medical" : page = New MedicalCarePage()
+            Case "screening" : page = New ScreeningPage()
             Case "cvd" : page = New CvdRiskPage()
             Case "lab" : page = New LabPage()
             Case "crosstab" : page = New LabCrossTabPage()
@@ -261,6 +273,8 @@ Public Class MainShell
                 target.Visible = True
                 target.BringToFront()
             End If
+            ' กำลังโหลดผู้ป่วยอยู่ — วงแหวนหมุนต้องอยู่บนสุดเสมอ แม้ผู้ใช้กดเปลี่ยนหน้าระหว่างรอ
+            If _loading IsNot Nothing AndAlso _loading.Visible Then _loading.BringToFront()
         Finally
             ResumeLayout(True)
         End Try
@@ -270,6 +284,7 @@ Public Class MainShell
 
     Private Sub OnPatientChanged(sender As Object, e As PatientChangedEventArgs)
         ShowPatient(e.Snapshot)
+        RefreshScreeningBadge(e.Snapshot)
         UpdateModeBar()
         Dim vn = If(e.Snapshot?.Vn, "")
         If vn <> _lastVn Then
@@ -280,6 +295,36 @@ Public Class MainShell
         Else
             Navigate(_currentKey)
         End If
+    End Sub
+
+    '──────────────── ตัวเลขบนเมนู "ที่ต้องคัดกรองในปี" ────────────────
+
+    ''' <summary>ตรวจรายการที่ต้องคัดกรองของผู้ป่วยคนนี้ทันทีที่เปลี่ยนผู้ป่วย (ไม่ต้องรอเปิดหน้า) แล้วขึ้นตัวเลขบนเมนู</summary>
+    Private Async Sub RefreshScreeningBadge(snap As PatientSnapshot)
+        SetScreeningBadge(Nothing)
+        If snap Is Nothing Then Return
+        Try
+            Dim r = Await ScreeningService.GetAsync(snap)
+            If IsDisposed OrElse Monitor.Current Is Nothing OrElse Monitor.Current.Hn <> snap.Hn Then Return
+            SetScreeningBadge(r)
+        Catch
+            ' ตรวจไม่ได้ = ไม่แสดงตัวเลข (รายละเอียดดูได้ในหน้านั้น)
+        End Try
+    End Sub
+
+    ''' <summary>กด "ตรวจใหม่" ในหน้าที่ต้องคัดกรอง → ตัวเลขบนเมนูตามด้วย</summary>
+    Private Sub OnScreeningUpdated(sender As Object, e As ScreeningUpdatedEventArgs)
+        If IsDisposed OrElse Monitor.Current Is Nothing OrElse Monitor.Current.Hn <> e.Hn Then Return
+        SetScreeningBadge(e.Result)
+    End Sub
+
+    Private Sub SetScreeningBadge(r As YearScreening)
+        Dim n = ScreeningService.PendingCount(r)
+        navScreening.BadgeAlert = n > 0
+        navScreening.BadgeText = If(n > 0, n.ToString(Globalization.CultureInfo.InvariantCulture), "")
+        toolTip.SetToolTip(navScreening, If(n > 0,
+            $"ต้องคัดกรอง / ต้องตรวจ {n} รายการ: " & String.Join(", ", r.Checks.Where(Function(c) c.Status = ScreeningStatus.Due OrElse c.Status = ScreeningStatus.Notice).Select(Function(c) c.Title)),
+            Nothing))
     End Sub
 
     Private Sub ShowPatient(snap As PatientSnapshot)
@@ -355,6 +400,26 @@ Public Class MainShell
         End Select
         btnRefresh.Enabled = Monitor.State <> MonitorState.Loading
         UpdateEmptyState()
+        UpdateLoadingOverlay()
+    End Sub
+
+    ''' <summary>
+    ''' ระหว่างโหลดข้อมูลผู้ป่วย (เปลี่ยน VN / เลือกจากหน้าค้นหา / กดรีเฟรช) — ขึ้นวงแหวนหมุนทับเนื้อหาเดิม
+    ''' ผู้ใช้จะได้ไม่เข้าใจผิดว่าข้อมูลที่เห็นเป็นของผู้ป่วยคนใหม่แล้ว · การตรวจ VN ปกติทุก 5 วินาทีไม่ขึ้น
+    ''' </summary>
+    Private Sub UpdateLoadingOverlay()
+        If _loading Is Nothing Then Return
+        If Monitor.State = MonitorState.Loading Then
+            _loading.ShowBusy("กำลังโหลดข้อมูลผู้ป่วย...",
+                              If(Monitor.Mode = MonitorMode.Manual, "ดึงข้อมูลผู้ป่วยที่เลือกจาก HOSxP กรุณารอสักครู่",
+                                                                   $"พบการเรียกผู้ป่วยที่เครื่อง {AppSession.ComputerName} กำลังดึงข้อมูลจาก HOSxP"),
+                              IconKind.User)
+            _loading.Visible = True
+            _loading.BringToFront()
+        Else
+            _loading.Busy = False
+            _loading.Visible = False
+        End If
     End Sub
 
     ''' <summary>ข้อความกลางจอเมื่อไม่มีผู้ป่วย / เชื่อมต่อฐานข้อมูลไม่ได้</summary>

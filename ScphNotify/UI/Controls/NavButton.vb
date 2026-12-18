@@ -43,6 +43,20 @@ Public Class NavButton
         End Set
     End Property
 
+    Private _badgeAlert As Boolean
+
+    ''' <summary>True = ป้ายเป็นตัวเลขแจ้งเตือน (วงกลมแดง ตัวหนา) เช่น จำนวนรายการที่ต้องคัดกรอง</summary>
+    <Category("Appearance"), DefaultValue(False)>
+    Public Property BadgeAlert As Boolean
+        Get
+            Return _badgeAlert
+        End Get
+        Set(value As Boolean)
+            _badgeAlert = value
+            Invalidate()
+        End Set
+    End Property
+
     ''' <summary>ป้ายเล็กด้านขวา เช่น "เร็วๆ นี้"</summary>
     <Category("Appearance"), DefaultValue("")>
     Public Property BadgeText As String
@@ -143,7 +157,15 @@ Public Class NavButton
 
         Dim textX = CInt(iconX + iconSize + Theme.Scale(Me, 12))
         Dim badgeW = 0
-        If _badge <> "" Then
+        If _badge <> "" AndAlso _badgeAlert Then
+            Dim bf = Theme.UiFont(8.5F, FontStyle.Bold)   ' ฟอนต์จากแคชของ Theme — ห้าม Dispose
+            Dim sz = Gfx.Measure(_badge, bf)
+            Dim bh = sz.Height + Theme.Scale(Me, 4)
+            badgeW = CInt(Math.Max(bh, sz.Width + Theme.Scale(Me, 10)))
+            Dim br As New RectangleF(r.Right - badgeW - Theme.Scale(Me, 10), (Height - bh) / 2.0F, badgeW, bh)
+            Gfx.FillRounded(g, br, bh / 2.0F, Theme.Danger)
+            Gfx.Text(g, _badge, bf, Rectangle.Round(br), Color.White, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
+        ElseIf _badge <> "" Then
             Dim bf = Theme.UiFont(7.5F)
             Dim sz = Gfx.Measure(_badge, bf)
             badgeW = sz.Width + Theme.Scale(Me, 12)

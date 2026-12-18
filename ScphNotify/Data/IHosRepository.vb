@@ -43,6 +43,8 @@ Public Interface IHosRepository
     '── LAB ──
     Function GetBuddhistYearsAsync() As Task(Of List(Of Integer))
     Function GetLabItemNamesAsync(search As String, hn As String) As Task(Of List(Of String))
+    ''' <summary>LAB ทุกรายการที่ผู้ป่วยเคยตรวจ พร้อมจำนวนครั้ง วันที่และผลล่าสุด (เรียงจากตรวจล่าสุดก่อน)</summary>
+    Function GetPatientLabSummaryAsync(hn As String) As Task(Of List(Of LabSummaryItem))
     Function GetLabResultsAsync(hn As String, yearFrom As Integer, yearTo As Integer, labName As String) As Task(Of List(Of LabResultRow))
     Function GetLabChartAsync(hn As String, yearFrom As Integer, yearTo As Integer, labName As String) As Task(Of List(Of LabPoint))
     Function GetLabHistoryAsync(hn As String, labNames As IList(Of String)) As Task(Of List(Of LabPoint))
@@ -73,6 +75,10 @@ Public Interface IHosRepository
     Function GetOccupationalTargetAsync(computerName As String) As Task(Of OccupationalTarget)
     Function HasOccupationalScreeningAsync(vn As String) As Task(Of Boolean)
     Function GetLoginOnComputerAsync(computerName As String) As Task(Of String)
+
+    '── ที่ต้องคัดกรองในปี (ย้ายมาจาก SYS_VN_PRE_SCRIPT ของ HOSxP) ──
+    ''' <summary>ตรวจทุกเรื่องที่ผู้ป่วยต้องทำในปีงบนี้ · hosUser = ผู้ใช้ HOSxP บนเครื่องนี้ (ใช้กับฟังก์ชันของคลินิกจิตเวช)</summary>
+    Function GetYearScreeningAsync(hn As String, hosUser As String) As Task(Of YearScreening)
     Function SaveOccupationalScreeningAsync(vn As String, hn As String, injury As Boolean, moreSymptoms As Boolean, dustPm As Boolean, staff As String) As Task
     ''' <summary>ทะเบียนผลคัดกรองโรคจากการทำงาน (ช่วงวันที่ + คำค้น HN/VN/ชื่อ)</summary>
     Function GetOccupationalRegistryAsync(fromDate As Date, toDate As Date, search As String, maxRows As Integer) As Task(Of List(Of OccupationalRecord))

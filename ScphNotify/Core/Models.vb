@@ -175,6 +175,46 @@ Public Class LabResultRow
     Public Property SubGroup As String = ""
 End Class
 
+''' <summary>สถานะของรายการในหน้า "ที่ต้องคัดกรองในปี"</summary>
+Public Enum ScreeningStatus
+    ''' <summary>ต้องทำ / ยังไม่ได้ทำในปีงบนี้</summary>
+    Due
+    ''' <summary>มีข้อความแจ้งเตือนจาก HOSxP (ไม่ได้บอกว่าทำแล้วหรือยัง)</summary>
+    Notice
+    ''' <summary>ทำครบแล้ว</summary>
+    Done
+    ''' <summary>ผู้ป่วยไม่เข้าเกณฑ์ / ไม่ต้องทำ</summary>
+    NotRequired
+    ''' <summary>ตรวจไม่ได้ เช่น ฐานข้อมูลไม่มีฟังก์ชันที่ใช้</summary>
+    Unavailable
+End Enum
+
+''' <summary>รายการตรวจ 1 เรื่อง ในหน้า "ที่ต้องคัดกรองในปี" (ย้ายมาจาก SYS_VN_PRE_SCRIPT ของ HOSxP)</summary>
+Public Class ScreeningCheck
+    Public Property Key As String = ""
+    Public Property Title As String = ""
+    ''' <summary>ตรวจอะไร / ใช้เกณฑ์อะไร (บรรทัดรองใต้หัวการ์ด)</summary>
+    Public Property Rule As String = ""
+    Public Property Status As ScreeningStatus
+    Public Property Detail As String = ""
+    ''' <summary>รายการย่อยที่ยังขาด เช่น ตา, Urine Microalbumin</summary>
+    Public Property Items As New List(Of String)
+End Class
+
+Public Class YearScreening
+    ''' <summary>ปีงบประมาณ พ.ศ. เช่น "2570"</summary>
+    Public Property FiscalYear As String = ""
+    Public Property Checks As New List(Of ScreeningCheck)
+End Class
+
+''' <summary>LAB 1 รายการที่ผู้ป่วยเคยตรวจ — ใช้ทำรายการด้านซ้ายของหน้าผล LAB</summary>
+Public Class LabSummaryItem
+    Public Property Name As String = ""
+    Public Property Count As Integer
+    Public Property LastDate As Date?
+    Public Property LastResult As String = ""
+End Class
+
 ''' <summary>จุดข้อมูลสำหรับกราฟ</summary>
 Public Class ChartPoint
     Public Sub New(label As String, value As Double, Optional detail As String = "")

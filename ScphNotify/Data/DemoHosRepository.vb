@@ -163,6 +163,21 @@ Public Class DemoHosRepository
         Return Delay(LabNames.Where(Function(n) s = "" OrElse n.IndexOf(s, StringComparison.OrdinalIgnoreCase) >= 0).ToList())
     End Function
 
+    Public Function GetPatientLabSummaryAsync(hn As String) As Task(Of List(Of LabSummaryItem)) Implements IHosRepository.GetPatientLabSummaryAsync
+        Dim list As New List(Of LabSummaryItem)
+        Dim i = 0
+        For Each n In LabNames
+            Dim pts = Series(n, 8)
+            Dim last = pts.OrderByDescending(Function(p) p.ReportDate.GetValueOrDefault()).FirstOrDefault()
+            list.Add(New LabSummaryItem With {
+                .Name = n, .Count = 8 + (i Mod 5),
+                .LastDate = If(last?.ReportDate, Date.Today.AddDays(-30 * i)),
+                .LastResult = If(last?.ResultText, "")})
+            i += 1
+        Next
+        Return Delay(list.OrderByDescending(Function(x) x.LastDate.GetValueOrDefault()).ThenBy(Function(x) x.Name).ToList())
+    End Function
+
     Private Function Series(labName As String, count As Integer) As List(Of LabPoint)
         Dim baseValue As Double, spread As Double, trend As Double
         Select Case labName.ToUpperInvariant()
@@ -370,6 +385,40 @@ Public Class DemoHosRepository
 
     Public Function HasOccupationalScreeningAsync(vn As String) As Task(Of Boolean) Implements IHosRepository.HasOccupationalScreeningAsync
         Return Delay(_screened.Contains(vn))
+    End Function
+
+    Public Function GetYearScreeningAsync(hn As String, hosUser As String) As Task(Of YearScreening) Implements IHosRepository.GetYearScreeningAsync
+        Dim t = Date.Today
+        Dim r As New YearScreening With {.FiscalYear = (If(t.Month >= 10, t.Year + 1, t.Year) + 543).ToString(Globalization.CultureInfo.InvariantCulture)}
+        r.Checks.Add(New ScreeningCheck With {
+            .Key = "dmht", .Title = "คลินิกเบาหวาน / ความดัน — ตรวจประจำปี",
+            .Rule = "สมาชิกคลินิก 011, 012 · ตรวจตา ไต เท้า และ LAB ประจำปีงบ (HtDmCheckLabComplete)",
+            .Status = ScreeningStatus.Due,
+            .Items = MySqlHosRepository.ParseDmHtText("not Screen Eye,   LAB not Check :: Urine Microalbumin,")})
+        r.Checks.Add(New ScreeningCheck With {
+            .Key = "cxr", .Title = "คัดกรอง Chest X-Ray",
+            .Rule = "กลุ่มเสี่ยงที่ต้องได้รับการคัดกรอง Chest X-Ray ในปีงบนี้ (patientRequiredChestXrayScreening)",
+            .Status = ScreeningStatus.Due, .Detail = "เคสนี้เป็นกลุ่มเสี่ยงที่ต้องได้รับการคัดกรอง Chest X-Ray ในปีงบนี้"})
+        r.Checks.Add(New ScreeningCheck With {
+            .Key = "hbv", .Title = "ไวรัสตับอักเสบบี (HBV) — ตรวจ HBsAg",
+            .Rule = "ประชากรที่เกิดก่อนปี พ.ศ. 2535 ตรวจ HBsAg 1 ครั้งตลอดชีวิต",
+            .Status = ScreeningStatus.Due, .Detail = "เกิดปี พ.ศ. 2512 (ก่อน 2535) ยังไม่เคยตรวจ HBsAg — ตรวจ 1 ครั้งตลอดชีวิต"})
+        r.Checks.Add(New ScreeningCheck With {
+            .Key = "hcv", .Title = "ไวรัสตับอักเสบซี (HCV) — ตรวจ Anti-HCV",
+            .Rule = "เกิดก่อนปี พ.ศ. 2535 ตรวจ 1 ครั้งตลอดชีวิต · กลุ่มเสี่ยงตรวจ 1 ครั้งต่อปี (ผู้ต้องขัง 3 ครั้งต่อปี) · MSM ต้องซักประวัติเอง",
+            .Status = ScreeningStatus.Done, .Detail = "เกิดก่อนปี 2535 ตรวจแล้ว: Anti-HCV 12 มี.ค. 2568 ผล Negative"})
+        r.Checks.Add(New ScreeningCheck With {
+            .Key = "clozapine", .Title = "ยา Clozapine — ตรวจ CBC ในรอบปี",
+            .Rule = "ได้ยา Clozapine ใน 1 ปีที่ผ่านมา ต้องมีผล LAB กลุ่ม ""CBC + PLT. Count"" ใน 1 ปี",
+            .Status = ScreeningStatus.NotRequired, .Detail = "ไม่ได้รับยา Clozapine ใน 1 ปีที่ผ่านมา"})
+        r.Checks.Add(New ScreeningCheck With {
+            .Key = "hbtyping", .Title = "Hb Typing", .Rule = "ข้อความแจ้งจากฟังก์ชัน labHbTyping ของ HOSxP",
+            .Status = ScreeningStatus.NotRequired, .Detail = "ไม่มีข้อความแจ้ง"})
+        r.Checks.Add(New ScreeningCheck With {
+            .Key = "psych", .Title = "คลินิกจิตเวช — ประเมินการทำร้ายตนเอง",
+            .Rule = "ข้อความแจ้งจากฟังก์ชัน PsychiatricClinicCheckHurtYourself ของ HOSxP",
+            .Status = ScreeningStatus.NotRequired, .Detail = "ไม่มีข้อความแจ้ง"})
+        Return Delay(r)
     End Function
 
     Public Function GetLoginOnComputerAsync(computerName As String) As Task(Of String) Implements IHosRepository.GetLoginOnComputerAsync

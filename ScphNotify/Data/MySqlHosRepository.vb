@@ -540,6 +540,34 @@ Public Class MySqlHosRepository
         Return QueryNonEmptyStringsAsync(sql, "lab_items_name", ps.ToArray())
     End Function
 
+    ''' <summary>
+    ''' ใหม่ (หน้าผล LAB แบบรายการด้านซ้าย): LAB ทุกรายการที่ผู้ป่วยเคยตรวจ ใช้ชื่อ lab_items_name_ref
+    ''' ตัวเดียวกับที่ GetLabResultsAsync ค้น · ผลล่าสุดเอาจาก GROUP_CONCAT เรียงวันที่ใหม่สุดก่อนแล้วตัดตัวแรก
+    ''' </summary>
+    Public Function GetPatientLabSummaryAsync(hn As String) As Task(Of List(Of LabSummaryItem)) Implements IHosRepository.GetPatientLabSummaryAsync
+        Const sql As String =
+            "SELECT lo.lab_items_name_ref AS lab_name,
+                    COUNT(*) AS n,
+                    MAX(lh.report_date) AS last_date,
+                    SUBSTRING_INDEX(GROUP_CONCAT(NULLIF(TRIM(lo.lab_order_result), '')
+                                    ORDER BY lh.report_date DESC, lo.lab_order_number DESC SEPARATOR '|~|'), '|~|', 1) AS last_result
+               FROM lab_order lo
+               INNER JOIN lab_head lh ON lh.lab_order_number = lo.lab_order_number
+               LEFT OUTER JOIN lab_items li ON li.lab_items_code = lo.lab_items_code
+              WHERE lh.hn = @hn
+                AND IFNULL(li.lab_items_group, '') NOT IN ('04')
+                AND IFNULL(lo.lab_items_name_ref, '') <> ''
+              GROUP BY lo.lab_items_name_ref
+              ORDER BY last_date DESC, lab_name"
+        Return QueryAsync(sql,
+            Function(r) New LabSummaryItem With {
+                .Name = StrOf(r, "lab_name"),
+                .Count = If(IntOf(r, "n"), 0),
+                .LastDate = DateOf(r, "last_date"),
+                .LastResult = StrOf(r, "last_result")
+            }, P("@hn", hn))
+    End Function
+
     ' classLab.getDataLabByHnByLabName
     Public Function GetLabResultsAsync(hn As String, yearFrom As Integer, yearTo As Integer, labName As String) As Task(Of List(Of LabResultRow)) Implements IHosRepository.GetLabResultsAsync
         Const sql As String =
@@ -885,6 +913,576 @@ Public Class MySqlHosRepository
         Dim rows = Await QueryAsync("SELECT vn FROM `opdscreen_occupational` WHERE vn = @vn LIMIT 1",
                                     Function(r) StrOf(r, "vn"), P("@vn", vn)).ConfigureAwait(False)
         Return rows.Count > 0
+    End Function
+
+    '──────────────────────── ที่ต้องคัดกรองในปี ────────────────────────
+    ' ย้ายมาจาก SYS_VN_PRE_SCRIPT ของ HOSxP (สคริปต์ที่เด้ง showmessage ตอนเลือก VN)
+    ' แต่ละเรื่องตรวจแยกกัน — ฐานข้อมูลไหนไม่มีฟังก์ชันใด เรื่องนั้นขึ้น "ตรวจไม่ได้" เรื่องอื่นยังแสดงตามปกติ
+    ' ต่างจากสคริปต์เดิม: ไม่กรองตามแผนกที่ล็อกอิน (หน้านี้เปิดดูเองจึงแสดงทุกเรื่อง)
+
+    Public Async Function GetYearScreeningAsync(hn As String, hosUser As String) As Task(Of YearScreening) Implements IHosRepository.GetYearScreeningAsync
+        Dim result As New YearScreening()
+        Try
+            result.FiscalYear = (Await FirstStringAsync("SELECT YearBudgetString(CURDATE()) AS y", "y").ConfigureAwait(False)).Trim()
+        Catch
+            result.FiscalYear = ""
+        End Try
+        If result.FiscalYear = "" Then
+            Dim t = Date.Today
+            result.FiscalYear = (If(t.Month >= 10, t.Year + 1, t.Year) + 543).ToString(Globalization.CultureInfo.InvariantCulture)
+        End If
+
+        result.Checks.Add(Await CheckDmHtAsync(hn).ConfigureAwait(False))
+        result.Checks.Add(Await CheckChestXrayAsync(hn).ConfigureAwait(False))
+        result.Checks.Add(Await CheckHbvAsync(hn).ConfigureAwait(False))
+        result.Checks.Add(Await CheckHcvAsync(hn).ConfigureAwait(False))
+        result.Checks.Add(Await CheckClozapineCbcAsync(hn).ConfigureAwait(False))
+        result.Checks.Add(Await CheckHbTypingAsync(hn).ConfigureAwait(False))
+        result.Checks.Add(Await CheckHurtYourselfAsync(hn, hosUser).ConfigureAwait(False))
+        Return result
+    End Function
+
+    Private Shared Function Unavailable(c As ScreeningCheck, ex As Exception) As ScreeningCheck
+        c.Status = ScreeningStatus.Unavailable
+        Dim msg = If(ex.InnerException IsNot Nothing, ex.InnerException.Message, ex.Message)
+        c.Detail = "ตรวจไม่ได้ — " & msg
+        Return c
+    End Function
+
+    ''' <summary>คลินิก HT/DM (011, 012): ตา ไต เท้า และ LAB ประจำปี จาก HtDmCheckLabComplete</summary>
+    Private Async Function CheckDmHtAsync(hn As String) As Task(Of ScreeningCheck)
+        Dim c As New ScreeningCheck With {
+            .Key = "dmht", .Title = "คลินิกเบาหวาน / ความดัน — ตรวจประจำปี",
+            .Rule = "สมาชิกคลินิก 011, 012 · ตรวจตา ไต เท้า และ LAB ประจำปีงบ (HtDmCheckLabComplete)"}
+        Try
+            Dim n = Await FirstStringAsync("SELECT COUNT(clinic) AS n FROM clinicmember WHERE clinic IN ('011', '012') AND hn = @hn",
+                                           "n", P("@hn", hn)).ConfigureAwait(False)
+            If n = "" OrElse n = "0" Then
+                c.Status = ScreeningStatus.NotRequired
+                c.Detail = "ไม่ได้ลงทะเบียนคลินิกเบาหวาน / ความดัน"
+                Return c
+            End If
+            Dim text = (Await FirstStringAsync("SELECT HtDmCheckLabComplete(@hn) AS dd", "dd", P("@hn", hn)).ConfigureAwait(False)).Trim()
+            If text = "" Then
+                c.Status = ScreeningStatus.Done
+                c.Detail = "ตรวจครบแล้วในปีงบนี้"
+            Else
+                c.Status = ScreeningStatus.Due
+                c.Items = ParseDmHtText(text)
+                c.Detail = If(c.Items.Count = 0, text, "")
+            End If
+        Catch ex As Exception
+            Return Unavailable(c, ex)
+        End Try
+        Return c
+    End Function
+
+    ''' <summary>
+    ''' แปลงข้อความของ HtDmCheckLabComplete เช่น "not Screen Eye,   LAB not Check :: Urine Microalbumin,"
+    ''' เป็นรายการย่อยภาษาไทย — รูปแบบที่ไม่รู้จักคงข้อความเดิมไว้
+    ''' </summary>
+    Friend Shared Function ParseDmHtText(text As String) As List(Of String)
+        Dim items As New List(Of String)
+        Dim inLab = False
+        For Each raw In text.Split(","c)
+            Dim part = raw.Trim()
+            If part = "" Then Continue For
+            Dim labIdx = part.IndexOf("not Check", StringComparison.OrdinalIgnoreCase)
+            If labIdx >= 0 Then
+                Dim rest = part.Substring(labIdx + "not Check".Length).Trim().TrimStart(":"c).Trim()
+                items.Add("ยังไม่ได้ตรวจ LAB: " & If(rest = "", part, rest))
+                inLab = True
+            ElseIf part.StartsWith("not Screen", StringComparison.OrdinalIgnoreCase) Then
+                Dim what = part.Substring("not Screen".Length).Trim()
+                Dim th As String
+                Select Case what.ToUpperInvariant()
+                    Case "EYE" : th = "ตา (Eye)"
+                    Case "FOOT" : th = "เท้า (Foot)"
+                    Case "KIDNEY" : th = "ไต (Kidney)"
+                    Case "TEETH", "DENTAL", "ORAL" : th = "ช่องปาก (" & what & ")"
+                    Case Else : th = what
+                End Select
+                items.Add("ยังไม่ได้คัดกรอง" & th)
+                inLab = False
+            ElseIf inLab Then
+                items.Add("ยังไม่ได้ตรวจ LAB: " & part)
+            Else
+                items.Add(part)
+            End If
+        Next
+        Return items
+    End Function
+
+    ''' <summary>
+    ''' คัดกรอง Chest X-Ray — เขียนตามฟังก์ชัน patientRequiredChestXrayScreening ของ HOSxP ทุกเงื่อนไข
+    ''' แต่ตรวจครบทั้ง 8 กลุ่ม (ฟังก์ชันเดิมหยุดที่กลุ่มแรกที่เจอ และคืนแค่ required / not required)
+    ''' จึงบอกได้ว่าเป็นกลุ่มเสี่ยงอะไร และถ่าย CXR ไปแล้วเมื่อไร · ตาราง/เงื่อนไขไหนตรวจไม่ได้ ข้ามไปข้อถัดไป
+    ''' </summary>
+    Private Async Function CheckChestXrayAsync(hn As String) As Task(Of ScreeningCheck)
+        Dim c As New ScreeningCheck With {
+            .Key = "cxr", .Title = "คัดกรอง Chest X-Ray",
+            .Rule = "กลุ่มเสี่ยง 8 กลุ่ม (ตามฟังก์ชัน patientRequiredChestXrayScreening) · ถ่าย Chest X-Ray ในปีงบนี้แล้วถือว่าครบ"}
+
+        Dim dxText As Func(Of IDataRecord, String) =
+            Function(r) StrOf(r, "icd10") & If(DateOf(r, "vstdate").HasValue, " (" & ThaiDate.ShortDate(DateOf(r, "vstdate").Value) & ")", "")
+        Dim since2022 = " AND vstdate >= '2022-01-01'"
+        Dim criteria As New List(Of Tuple(Of String, String, Func(Of IDataRecord, String))) From {
+            Tuple.Create("1. วินิจฉัยโรคที่ต้องคัดกรอง CXR",
+                "SELECT icd10, vstdate FROM ovstdiag WHERE hn = @hn AND icd10 IN (SELECT icd10 FROM icd_tb_screen_cxr) ORDER BY vstdate DESC LIMIT 1",
+                dxText),
+            Tuple.Create("2. ผู้ต้องขัง (สิทธิการรักษาวันนี้)",
+                "SELECT p.name FROM ovst o LEFT OUTER JOIN pttype p ON p.pttype = o.pttype
+                  WHERE o.vstdate = CURDATE() AND o.hn = @hn AND p.name LIKE @prison LIMIT 1",
+                CType(Function(r As IDataRecord) "สิทธิ " & StrOf(r, "name"), Func(Of IDataRecord, String))),
+            Tuple.Create("3. ผู้ติดเชื้อ HIV (B20–B24)",
+                "SELECT icd10, vstdate FROM ovstdiag WHERE hn = @hn" & since2022 & " AND icd10 REGEXP 'B2[0-4]' ORDER BY vstdate DESC LIMIT 1",
+                dxText),
+            Tuple.Create("4. ภูมิคุ้มกันบกพร่อง / โรคภูมิต้านตนเอง (R75, D8x, M32, M34, M05, M06)",
+                "SELECT icd10, vstdate FROM ovstdiag WHERE hn = @hn" & since2022 & " AND icd10 REGEXP 'R75|D8|M3[24]|M0[56]' ORDER BY vstdate DESC LIMIT 1",
+                dxText),
+            Tuple.Create("5. อายุ 65 ปีขึ้นไป (มารับบริการวันนี้)",
+                "SELECT age_y FROM vn_stat WHERE hn = @hn AND age_y >= 65 AND vstdate = CURDATE() LIMIT 1",
+                CType(Function(r As IDataRecord) "อายุ " & StrOf(r, "age_y") & " ปี", Func(Of IDataRecord, String))),
+            Tuple.Create("6. ใช้สารเสพติด / สุรา (F10–F19)",
+                "SELECT icd10, vstdate FROM ovstdiag WHERE hn = @hn" & since2022 & " AND icd10 REGEXP '^F1[0-9]' ORDER BY vstdate DESC LIMIT 1",
+                dxText),
+            Tuple.Create("7. บุคลากรสาธารณสุข (มารับบริการวันนี้)",
+                "SELECT pt.hn FROM ovst o LEFT OUTER JOIN patient pt ON pt.hn = o.hn
+                  WHERE o.vstdate = CURDATE() AND pt.hn = @hn
+                    AND pt.cid IN (SELECT HR_CID FROM hr_person WHERE HR_CID > 1 AND HR_STATUS_ID IN ('01', '03', '13', '14'))
+                  LIMIT 1",
+                CType(Function(r As IDataRecord) "อยู่ในทะเบียนบุคลากร (hr_person)", Func(Of IDataRecord, String))),
+            Tuple.Create("8. ผู้สัมผัสวัณโรค / มาตรวจคัดกรองวัณโรค (Z20.1, Z11.1, Z03.0)",
+                "SELECT icd10, vstdate FROM ovstdiag WHERE hn = @hn AND icd10 IN ('Z201', 'Z111', 'Z030') ORDER BY vstdate DESC LIMIT 1",
+                dxText)}
+
+        Dim hits As New List(Of String)
+        Dim errors As New List(Of String)
+        For Each cr In criteria
+            Try
+                Dim rows = Await QueryAsync(cr.Item2, cr.Item3, P("@hn", hn), P("@prison", "%ขัง%")).ConfigureAwait(False)
+                If rows.Count > 0 Then hits.Add(cr.Item1 & " — " & rows(0))
+            Catch ex As Exception
+                errors.Add(cr.Item1.Substring(0, cr.Item1.IndexOf("."c) + 1) & " ตรวจไม่ได้: " & ShortError(ex))
+            End Try
+        Next
+
+        ' ถ่าย Chest X-Ray แล้วในปีงบนี้หรือยัง (ปีงบ = 1 ต.ค. – 30 ก.ย. แบบเดียวกับฟังก์ชันเดิม)
+        Dim t = Date.Today
+        Dim fyStart = New Date(t.AddMonths(-9).Year, 10, 1)
+        Dim fyEnd = New Date(t.AddMonths(3).Year, 9, 30)
+        Dim cxrDone As String = Nothing
+        Dim cxrError As String = Nothing
+        Try
+            Dim rows = Await QueryAsync(
+                "SELECT xr.xn, xr.report_date
+                   FROM xray_report xr
+                  WHERE xr.hn = @hn
+                    AND xr.xray_items_code IN (SELECT xray_items_code FROM xray_items WHERE xray_items_name LIKE '%Chest%')
+                    AND xr.report_date BETWEEN @d1 AND @d2
+                  ORDER BY xr.report_date DESC
+                  LIMIT 1",
+                Function(r) If(DateOf(r, "report_date").HasValue, ThaiDate.MediumDate(DateOf(r, "report_date").Value), "-") &
+                            If(StrOf(r, "xn") <> "", " (XN " & StrOf(r, "xn") & ")", ""),
+                P("@hn", hn), P("@d1", fyStart), P("@d2", fyEnd.AddDays(1).AddSeconds(-1))).ConfigureAwait(False)
+            If rows.Count > 0 Then cxrDone = rows(0)
+        Catch ex As Exception
+            cxrError = "ตรวจประวัติ X-Ray ไม่ได้: " & ShortError(ex)
+        End Try
+
+        If errors.Count = criteria.Count Then
+            c.Status = ScreeningStatus.Unavailable
+            c.Detail = "ตรวจไม่ได้ — " & errors(0)
+            Return c
+        End If
+
+        If hits.Count = 0 Then
+            c.Status = ScreeningStatus.NotRequired
+            c.Detail = "ไม่เข้ากลุ่มเสี่ยงที่ต้องคัดกรอง Chest X-Ray"
+        ElseIf cxrDone IsNot Nothing Then
+            c.Status = ScreeningStatus.Done
+            c.Detail = $"ถ่าย Chest X-Ray แล้วในปีงบนี้ เมื่อ {cxrDone}" & Environment.NewLine & "เป็นกลุ่มเสี่ยง:"
+            c.Items.AddRange(hits)
+        Else
+            c.Status = ScreeningStatus.Due
+            c.Detail = $"เป็นกลุ่มเสี่ยง {hits.Count} ข้อ และยังไม่ได้ถ่าย Chest X-Ray ในปีงบนี้" &
+                       $" ({ThaiDate.ShortDate(fyStart)} – {ThaiDate.ShortDate(fyEnd)}):"
+            c.Items.AddRange(hits)
+        End If
+        If cxrError IsNot Nothing Then c.Items.Add(cxrError)
+        c.Items.AddRange(errors)
+        Return c
+    End Function
+
+    Private Shared Function ShortError(ex As Exception) As String
+        Dim msg = If(ex.InnerException IsNot Nothing, ex.InnerException.Message, ex.Message)
+        Return If(msg.Length > 120, msg.Substring(0, 120) & "…", msg)
+    End Function
+
+    '──────── ไวรัสตับอักเสบบี / ซี (เกณฑ์กรมควบคุมโรค: ประชากรกลุ่มเป้าหมาย ดำเนินการคัดกรอง) ────────
+
+    ''' <summary>ชื่อ LAB ที่นับเป็นการตรวจคัดกรอง (เทียบแบบ REGEXP กับ lab_items_name_ref)</summary>
+    Private Const HbsAgPattern As String = "HBs ?Ag"
+    Private Const AntiHcvPattern As String = "Anti[- ]?HCV|HCV[- ]?Ab"
+    ''' <summary>เกิดก่อนปี พ.ศ. 2535 = เกิดก่อน 1 ม.ค. 1992</summary>
+    Private Shared ReadOnly Born2535 As New Date(1992, 1, 1)
+
+    Private Shared Sub FiscalRange(ByRef fyStart As Date, ByRef fyEnd As Date)
+        Dim t = Date.Today
+        fyStart = New Date(t.AddMonths(-9).Year, 10, 1)
+        fyEnd = New Date(t.AddMonths(3).Year, 9, 30)
+    End Sub
+
+    Private Async Function GetBirthdayAsync(hn As String) As Task(Of Date?)
+        Dim rows = Await QueryAsync("SELECT birthday FROM patient WHERE hn = @hn LIMIT 1",
+                                    Function(r) DateOf(r, "birthday"), P("@hn", hn)).ConfigureAwait(False)
+        Return If(rows.Count > 0, rows(0), Nothing)
+    End Function
+
+    ''' <summary>รหัส LABTEST (ICD10-TM) ตามเอกสาร — เก็บใน lab_items.provis_labcode</summary>
+    Private Shared ReadOnly HbsAgCodes As String() = {"0746299"}
+    Private Shared ReadOnly AntiHcvCodes As String() = {"0741699"}
+    ''' <summary>ตรวจยืนยันหลังคัดกรองเป็นบวก: HBV viral load, HBeAg / HCV RNA test, HCV viral load, HCV core Antigen</summary>
+    Private Shared ReadOnly HbvConfirmCodes As String() = {"0749303", "0746298"}
+    Private Shared ReadOnly HcvConfirmCodes As String() = {"0749103", "0749302", "0749305"}
+    ''' <summary>ฐานข้อมูลนี้ไม่มีคอลัมน์ provis_labcode — จับจากชื่ออย่างเดียว (จำไว้ไม่ต้องลองซ้ำ)</summary>
+    Private _noProvisLabcode As Boolean
+
+    ''' <summary>
+    ''' ผล LAB คัดกรอง (ใหม่สุดก่อน) — จับจากรหัส lab_items.provis_labcode เป็นหลัก หรือชื่อรายการตรงกับ pattern
+    ''' (รายการที่โรงพยาบาลยังไม่ได้ใส่รหัส) · ระบุช่วงวันที่ได้
+    ''' </summary>
+    Private Async Function FindLabsAsync(hn As String, pattern As String, codes As String(),
+                                         Optional fromDate As Date? = Nothing, Optional toDate As Date? = Nothing) As Task(Of List(Of LabPoint))
+        If Not _noProvisLabcode AndAlso codes IsNot Nothing AndAlso codes.Length > 0 Then
+            Try
+                Return Await FindLabsCoreAsync(hn, pattern, codes, fromDate, toDate).ConfigureAwait(False)
+            Catch ex As Exception When ex.ToString().IndexOf("provis_labcode", StringComparison.OrdinalIgnoreCase) >= 0
+                _noProvisLabcode = True
+            End Try
+        End If
+        Return Await FindLabsCoreAsync(hn, pattern, Nothing, fromDate, toDate).ConfigureAwait(False)
+    End Function
+
+    Private Function FindLabsCoreAsync(hn As String, pattern As String, codes As String(), fromDate As Date?, toDate As Date?) As Task(Of List(Of LabPoint))
+        Dim ps As New List(Of MySqlParameter) From {P("@hn", hn), P("@re", pattern)}
+        Dim match = "lo.lab_items_name_ref REGEXP @re"
+        Dim joinSql = ""
+        If codes IsNot Nothing AndAlso codes.Length > 0 Then
+            joinSql = " LEFT OUTER JOIN lab_items li ON li.lab_items_code = lo.lab_items_code"
+            Dim names As New List(Of String)
+            For i = 0 To codes.Length - 1
+                Dim n = "@code" & i.ToString(Globalization.CultureInfo.InvariantCulture)
+                names.Add(n)
+                ps.Add(P(n, codes(i)))
+            Next
+            match = $"(li.provis_labcode IN ({String.Join(", ", names)}) OR {match})"
+        End If
+        Dim sql = "SELECT lo.lab_items_name_ref AS lab_name, lh.order_date AS report_date, lo.lab_order_result
+                     FROM lab_order lo
+                     INNER JOIN lab_head lh ON lh.lab_order_number = lo.lab_order_number" & joinSql & "
+                    WHERE lh.hn = @hn AND " & match
+        If fromDate.HasValue Then
+            sql &= " AND lh.order_date BETWEEN @d1 AND @d2"
+            ps.Add(P("@d1", fromDate.Value))
+            ps.Add(P("@d2", toDate.GetValueOrDefault(Date.Today).AddDays(1).AddSeconds(-1)))
+        End If
+        sql &= " ORDER BY lh.order_date DESC, lo.lab_order_number DESC LIMIT 20"
+        Return QueryAsync(Of LabPoint)(sql, AddressOf MapLabPoint, ps.ToArray())
+    End Function
+
+    Private Shared Function LabLine(p As LabPoint) As String
+        Dim d = If(p.ReportDate.HasValue, ThaiDate.MediumDate(p.ReportDate.Value), "-")
+        Dim res = p.ResultText.Trim()
+        Return $"{p.LabName} {d}" & If(res = "", " (รอผล)", " ผล " & res)
+    End Function
+
+    Private Shared Function BeYear(d As Date) As String
+        Return (d.Year + 543).ToString(Globalization.CultureInfo.InvariantCulture)
+    End Function
+
+    ''' <summary>รหัสคัดกรอง (ใส่ใน ovstdiag.icd10) ตามเอกสาร "รหัสที่เกี่ยวข้องกับโรคไวรัสตับอักเสบ บี และ ซี"</summary>
+    Private Shared ReadOnly HbvScreenPositive As String() = {"1B0100"}
+    Private Shared ReadOnly HbvScreenCodes As String() = {"1B0100", "1B0101"}
+    Private Shared ReadOnly HcvScreenPositive As String() = {"1B0110"}
+    Private Shared ReadOnly HcvScreenCodes As String() = {"1B0110", "1B0111"}
+    ''' <summary>วินิจฉัยเรื้อรังแล้ว = ไม่ต้องคัดกรอง (B18.0, B18.1x / B18.2)</summary>
+    Private Const HbvChronicPattern As String = "^B18[01]"
+    Private Const HcvChronicPattern As String = "^B182"
+    ''' <summary>ตรวจยืนยันหลังคัดกรองเป็นบวก</summary>
+    Private Const HbvConfirmPattern As String = "HBV.*(viral|DNA)|HBeAg"
+    Private Const HcvConfirmPattern As String = "HCV.*(RNA|viral)|HCV[- ]?core|HCV[- ]?Ag"
+
+    ''' <summary>เหตุการณ์คัดกรอง 1 ครั้ง (จาก LAB หรือรหัสคัดกรองใน ovstdiag)</summary>
+    Private Class ScreenEvent
+        Public Property [Date] As Date
+        Public Property Text As String = ""
+        Public Property Positive As Boolean
+    End Class
+
+    ''' <summary>ผล LAB คัดกรองเป็นบวก — Positive / Reactive / Detected / "1" (ไม่นับ Non-reactive, Not detected)</summary>
+    Private Shared Function IsPositiveResult(result As String) As Boolean
+        Dim t = If(result, "").Trim().ToUpperInvariant()
+        If t = "" Then Return False
+        If t.Contains("NEG") OrElse t.Contains("NON") OrElse t.Contains("NOT ") Then Return False
+        Return t = "1" OrElse t.StartsWith("POS") OrElse t.Contains("REACTIVE") OrElse t.Contains("DETECTED") OrElse t = "+"
+    End Function
+
+    Private Async Function FindDiagAsync(hn As String, pattern As String) As Task(Of List(Of LabPoint))
+        Return Await QueryAsync(Of LabPoint)(
+            "SELECT icd10 AS lab_name, vstdate AS report_date, '' AS lab_order_result
+               FROM ovstdiag WHERE hn = @hn AND icd10 REGEXP @re ORDER BY vstdate DESC LIMIT 20",
+            AddressOf MapLabPoint, P("@hn", hn), P("@re", pattern)).ConfigureAwait(False)
+    End Function
+
+    ''' <summary>รวมการคัดกรองจาก LAB และรหัสคัดกรอง (ใหม่สุดก่อน)</summary>
+    Private Async Function ScreenEventsAsync(hn As String, labPattern As String, labCodes As String(), codes As String(), positiveCodes As String()) As Task(Of List(Of ScreenEvent))
+        Dim list As New List(Of ScreenEvent)
+        For Each l In Await FindLabsAsync(hn, labPattern, labCodes).ConfigureAwait(False)
+            If Not l.ReportDate.HasValue Then Continue For
+            list.Add(New ScreenEvent With {.Date = l.ReportDate.Value.Date, .Text = LabLine(l), .Positive = IsPositiveResult(l.ResultText)})
+        Next
+        For Each d In Await FindDiagAsync(hn, "^(" & String.Join("|", codes) & ")").ConfigureAwait(False)
+            If Not d.ReportDate.HasValue Then Continue For
+            Dim pos = positiveCodes.Contains(d.LabName.Trim().ToUpperInvariant())
+            list.Add(New ScreenEvent With {.Date = d.ReportDate.Value.Date, .Positive = pos,
+                     .Text = $"รหัสคัดกรอง {d.LabName} ({If(pos, "ผลบวก", "ผลลบ")}) {ThaiDate.MediumDate(d.ReportDate.Value)}"})
+        Next
+        Return list.OrderByDescending(Function(e) e.Date).ToList()
+    End Function
+
+    ''' <summary>คัดกรองเป็นบวกแล้ว → ตรวจยืนยันหรือยัง · คืนข้อความเตือน หรือ "" ถ้าไม่ต้องเตือน</summary>
+    Private Async Function PositiveFollowUpAsync(hn As String, events As List(Of ScreenEvent), confirmPattern As String, confirmCodes As String(), confirmName As String) As Task(Of String)
+        Dim pos = events.FirstOrDefault(Function(e) e.Positive)
+        If pos Is Nothing Then Return ""
+        Dim confirm = (Await FindLabsAsync(hn, confirmPattern, confirmCodes).ConfigureAwait(False)).
+                      FirstOrDefault(Function(l) l.ReportDate.HasValue AndAlso l.ReportDate.Value.Date >= pos.Date)
+        If confirm IsNot Nothing Then Return ""
+        Return $"ผลคัดกรองเป็นบวก ({pos.Text}) ยังไม่มีการตรวจยืนยัน — ส่งพบแพทย์ / ตรวจ {confirmName}"
+    End Function
+
+    ''' <summary>HBV: ประชากรที่เกิดก่อนปี พ.ศ. 2535 ตรวจ HBsAg 1 ครั้งตลอดชีวิต</summary>
+    Private Async Function CheckHbvAsync(hn As String) As Task(Of ScreeningCheck)
+        Dim c As New ScreeningCheck With {
+            .Key = "hbv", .Title = "ไวรัสตับอักเสบบี (HBV) — ตรวจ HBsAg",
+            .Rule = "เกิดก่อนปี พ.ศ. 2535 ตรวจ HBsAg 1 ครั้งตลอดชีวิต · นับ LAB HBsAg (0746299) และรหัสคัดกรอง 1B0100 / 1B0101"}
+        Try
+            Dim chronic = Await FindDiagAsync(hn, HbvChronicPattern).ConfigureAwait(False)
+            If chronic.Count > 0 Then
+                c.Status = ScreeningStatus.NotRequired
+                c.Detail = $"วินิจฉัยตับอักเสบบีเรื้อรังแล้ว ({chronic(0).LabName} {ThaiDate.MediumDate(chronic(0).ReportDate)}) — ไม่ต้องคัดกรอง ติดตามการรักษา"
+                Return c
+            End If
+            Dim bd = Await GetBirthdayAsync(hn).ConfigureAwait(False)
+            Dim events = Await ScreenEventsAsync(hn, HbsAgPattern, HbsAgCodes, HbvScreenCodes, HbvScreenPositive).ConfigureAwait(False)
+            Dim followUp = Await PositiveFollowUpAsync(hn, events, HbvConfirmPattern, HbvConfirmCodes, "HBV viral load").ConfigureAwait(False)
+
+            If followUp <> "" Then
+                c.Status = ScreeningStatus.Notice
+                c.Detail = followUp
+            ElseIf events.Count > 0 Then
+                c.Status = ScreeningStatus.Done
+                c.Detail = "คัดกรองแล้ว: " & events(0).Text
+            ElseIf Not bd.HasValue Then
+                c.Status = ScreeningStatus.Unavailable
+                c.Detail = "ตรวจไม่ได้ — ไม่มีวันเกิดในทะเบียนผู้ป่วย"
+            ElseIf bd.Value >= Born2535 Then
+                c.Status = ScreeningStatus.NotRequired
+                c.Detail = $"เกิดปี พ.ศ. {BeYear(bd.Value)} ไม่อยู่ในกลุ่มเป้าหมาย"
+            Else
+                c.Status = ScreeningStatus.Due
+                c.Detail = $"เกิดปี พ.ศ. {BeYear(bd.Value)} (ก่อน 2535) ยังไม่เคยคัดกรอง HBsAg — ตรวจ 1 ครั้งตลอดชีวิต"
+            End If
+        Catch ex As Exception
+            Return Unavailable(c, ex)
+        End Try
+        Return c
+    End Function
+
+    ''' <summary>
+    ''' HCV: ประชากรที่เกิดก่อนปี พ.ศ. 2535 ตรวจ Anti-HCV 1 ครั้งตลอดชีวิต
+    ''' และ 5 กลุ่มเสี่ยงตรวจทุกปี (ผู้ต้องขัง 3 ครั้งต่อปี) — MSM ไม่มีข้อมูลใน HOSxP ให้ตรวจจับ
+    ''' </summary>
+    Private Async Function CheckHcvAsync(hn As String) As Task(Of ScreeningCheck)
+        Dim c As New ScreeningCheck With {
+            .Key = "hcv", .Title = "ไวรัสตับอักเสบซี (HCV) — ตรวจ Anti-HCV",
+            .Rule = "เกิดก่อนปี พ.ศ. 2535 ตรวจ 1 ครั้งตลอดชีวิต · กลุ่มเสี่ยงตรวจ 1 ครั้งต่อปี (ผู้ต้องขัง 3 ครั้งต่อปี) · นับ LAB Anti-HCV (0741699) และรหัส 1B0110 / 1B0111 · MSM ต้องซักประวัติเอง"}
+        Try
+            Dim chronic = Await FindDiagAsync(hn, HcvChronicPattern).ConfigureAwait(False)
+            If chronic.Count > 0 Then
+                c.Status = ScreeningStatus.NotRequired
+                c.Detail = $"วินิจฉัยตับอักเสบซีเรื้อรังแล้ว ({chronic(0).LabName} {ThaiDate.MediumDate(chronic(0).ReportDate)}) — ไม่ต้องคัดกรอง ติดตามการรักษา"
+                Return c
+            End If
+
+            Dim fyStart, fyEnd As Date
+            FiscalRange(fyStart, fyEnd)
+
+            ' กลุ่มเสี่ยงที่ตรวจจากข้อมูลได้ (MSM ไม่มีข้อมูลใน HOSxP)
+            Dim risks As New List(Of String)
+            Dim errors As New List(Of String)
+            Dim isPrisoner = False
+            Dim riskSql As New List(Of Tuple(Of String, String)) From {
+                Tuple.Create("ผู้ติดเชื้อเอชไอวี (PLHIV)",
+                    "SELECT icd10 AS v FROM ovstdiag WHERE hn = @hn AND icd10 REGEXP 'B2[0-4]' ORDER BY vstdate DESC LIMIT 1"),
+                Tuple.Create("ผู้ใช้ยาเสพติด (PWID — ประมาณจาก F11–F19)",
+                    "SELECT icd10 AS v FROM ovstdiag WHERE hn = @hn AND vstdate >= '2022-01-01' AND icd10 REGEXP '^F1[1-9]' ORDER BY vstdate DESC LIMIT 1"),
+                Tuple.Create("ผู้ต้องขัง (prisoner)",
+                    "SELECT p.name AS v FROM ovst o LEFT OUTER JOIN pttype p ON p.pttype = o.pttype
+                      WHERE o.vstdate = CURDATE() AND o.hn = @hn AND p.name LIKE @prison LIMIT 1"),
+                Tuple.Create("บุคลากรทางการแพทย์ (Health Personnel)",
+                    "SELECT 'hr_person' AS v FROM patient pt
+                      WHERE pt.hn = @hn
+                        AND pt.cid IN (SELECT HR_CID FROM hr_person WHERE HR_CID > 1 AND HR_STATUS_ID IN ('01', '03', '13', '14'))
+                      LIMIT 1")}
+            For Each rs In riskSql
+                Try
+                    Dim rows = Await QueryAsync(rs.Item2, Function(r) StrOf(r, "v"), P("@hn", hn), P("@prison", "%ขัง%")).ConfigureAwait(False)
+                    If rows.Count > 0 Then
+                        risks.Add(rs.Item1 & " — " & rows(0))
+                        If rs.Item1.StartsWith("ผู้ต้องขัง") Then isPrisoner = True
+                    End If
+                Catch ex As Exception
+                    errors.Add(rs.Item1 & " ตรวจไม่ได้: " & ShortError(ex))
+                End Try
+            Next
+
+            Dim bd = Await GetBirthdayAsync(hn).ConfigureAwait(False)
+            Dim lifetimeTarget = bd.HasValue AndAlso bd.Value < Born2535
+            Dim events = Await ScreenEventsAsync(hn, AntiHcvPattern, AntiHcvCodes, HcvScreenCodes, HcvScreenPositive).ConfigureAwait(False)
+            ' LAB กับรหัสคัดกรองวันเดียวกัน นับเป็นครั้งเดียว
+            Dim yearDates = events.Where(Function(e) e.Date >= fyStart AndAlso e.Date <= fyEnd).Select(Function(e) e.Date).Distinct().Count()
+            Dim yearNeeded = If(isPrisoner, 3, 1)
+            Dim followUp = Await PositiveFollowUpAsync(hn, events, HcvConfirmPattern, HcvConfirmCodes, "HCV RNA / HCV viral load").ConfigureAwait(False)
+
+            Dim dueReasons As New List(Of String)
+            Dim doneReasons As New List(Of String)
+            If lifetimeTarget Then
+                If events.Count = 0 Then
+                    dueReasons.Add($"เกิดปี พ.ศ. {BeYear(bd.Value)} (ก่อน 2535) ยังไม่เคยคัดกรอง Anti-HCV — ตรวจ 1 ครั้งตลอดชีวิต")
+                Else
+                    doneReasons.Add("เกิดก่อนปี 2535 คัดกรองแล้ว: " & events(0).Text)
+                End If
+            End If
+            If risks.Count > 0 Then
+                If yearDates < yearNeeded Then
+                    dueReasons.Add($"เป็นกลุ่มเสี่ยง ต้องตรวจ {yearNeeded} ครั้งในปีงบนี้ ตรวจแล้ว {yearDates} ครั้ง")
+                Else
+                    doneReasons.Add($"กลุ่มเสี่ยง ตรวจในปีงบนี้ครบ {yearDates} ครั้ง (ล่าสุด {events(0).Text})")
+                End If
+            End If
+
+            If dueReasons.Count > 0 Then
+                c.Status = ScreeningStatus.Due
+                c.Detail = String.Join(Environment.NewLine, dueReasons.Concat(doneReasons))
+                If followUp <> "" Then c.Detail &= Environment.NewLine & followUp
+            ElseIf followUp <> "" Then
+                c.Status = ScreeningStatus.Notice
+                c.Detail = followUp
+            ElseIf doneReasons.Count > 0 Then
+                c.Status = ScreeningStatus.Done
+                c.Detail = String.Join(Environment.NewLine, doneReasons)
+            ElseIf events.Count > 0 Then
+                c.Status = ScreeningStatus.Done
+                c.Detail = "คัดกรองแล้ว: " & events(0).Text
+            ElseIf Not bd.HasValue AndAlso errors.Count = riskSql.Count Then
+                c.Status = ScreeningStatus.Unavailable
+                c.Detail = "ตรวจไม่ได้ — ไม่มีวันเกิดในทะเบียน และตรวจกลุ่มเสี่ยงไม่ได้"
+            Else
+                c.Status = ScreeningStatus.NotRequired
+                c.Detail = If(bd.HasValue, $"เกิดปี พ.ศ. {BeYear(bd.Value)} และ", "") & "ไม่พบกลุ่มเสี่ยงจากข้อมูลในระบบ (MSM ต้องซักประวัติเอง)"
+            End If
+            If risks.Count > 0 Then
+                c.Detail &= Environment.NewLine & "กลุ่มเสี่ยง:"
+                c.Items.AddRange(risks)
+            End If
+            c.Items.AddRange(errors)
+        Catch ex As Exception
+            Return Unavailable(c, ex)
+        End Try
+        Return c
+    End Function
+
+    ''' <summary>ผู้ป่วยจิตเวชที่ได้ยา Clozapine ในรอบ 1 ปี ต้องตรวจ CBC + PLT. Count ในรอบปี</summary>
+    Private Async Function CheckClozapineCbcAsync(hn As String) As Task(Of ScreeningCheck)
+        Dim c As New ScreeningCheck With {
+            .Key = "clozapine", .Title = "ยา Clozapine — ตรวจ CBC ในรอบปี",
+            .Rule = "ได้ยา Clozapine ใน 1 ปีที่ผ่านมา ต้องมีผล LAB กลุ่ม ""CBC + PLT. Count"" ใน 1 ปี"}
+        Try
+            Dim n = Await FirstStringAsync(
+                "SELECT COUNT(*) AS n
+                   FROM opitemrece i
+                   LEFT OUTER JOIN drugitems d ON d.icode = i.icode
+                  WHERE UPPER(d.generic_name) = 'CLOZAPINE'
+                    AND i.vstdate BETWEEN (NOW() - INTERVAL 1 YEAR) AND NOW()
+                    AND i.hn = @hn", "n", P("@hn", hn)).ConfigureAwait(False)
+            If n = "" OrElse n = "0" Then
+                c.Status = ScreeningStatus.NotRequired
+                c.Detail = "ไม่ได้รับยา Clozapine ใน 1 ปีที่ผ่านมา"
+                Return c
+            End If
+            Dim rows = Await QueryAsync(
+                "SELECT MAX(lh.order_date) AS last_cbc
+                   FROM lab_head lh
+                   LEFT OUTER JOIN lab_order lo ON lo.lab_order_number = lh.lab_order_number
+                   LEFT OUTER JOIN lab_items_sub_group lisg ON lisg.lab_items_sub_group_code = lo.lab_items_sub_group_code
+                  WHERE lisg.lab_items_sub_group_name = 'CBC + PLT. Count'
+                    AND lh.order_date BETWEEN (NOW() - INTERVAL 1 YEAR) AND NOW()
+                    AND lh.hn = @hn",
+                Function(r) DateOf(r, "last_cbc"), P("@hn", hn)).ConfigureAwait(False)
+            Dim last = If(rows.Count > 0, rows(0), Nothing)
+            If last.HasValue Then
+                c.Status = ScreeningStatus.Done
+                c.Detail = $"ตรวจ CBC ล่าสุด {ThaiDate.MediumDate(last.Value)}"
+            Else
+                c.Status = ScreeningStatus.Due
+                c.Detail = "ผู้ป่วยเคสจิตเวช (ได้ยา Clozapine) ยังไม่ได้ตรวจ CBC ในรอบปี"
+            End If
+        Catch ex As Exception
+            Return Unavailable(c, ex)
+        End Try
+        Return c
+    End Function
+
+    ''' <summary>ข้อความแจ้งเรื่อง Hb Typing (labHbTyping)</summary>
+    Private Async Function CheckHbTypingAsync(hn As String) As Task(Of ScreeningCheck)
+        Dim c As New ScreeningCheck With {
+            .Key = "hbtyping", .Title = "Hb Typing",
+            .Rule = "ข้อความแจ้งจากฟังก์ชัน labHbTyping ของ HOSxP"}
+        Try
+            Dim v = (Await FirstStringAsync("SELECT labHbTyping(@hn) AS r", "r", P("@hn", hn)).ConfigureAwait(False)).Trim()
+            If v = "" Then
+                c.Status = ScreeningStatus.NotRequired
+                c.Detail = "ไม่มีข้อความแจ้ง"
+            Else
+                c.Status = ScreeningStatus.Notice
+                c.Detail = v
+            End If
+        Catch ex As Exception
+            Return Unavailable(c, ex)
+        End Try
+        Return c
+    End Function
+
+    ''' <summary>คลินิกจิตเวช — ประเมินการทำร้ายตนเอง (PsychiatricClinicCheckHurtYourself)</summary>
+    Private Async Function CheckHurtYourselfAsync(hn As String, hosUser As String) As Task(Of ScreeningCheck)
+        Dim c As New ScreeningCheck With {
+            .Key = "psych", .Title = "คลินิกจิตเวช — ประเมินการทำร้ายตนเอง",
+            .Rule = "ข้อความแจ้งจากฟังก์ชัน PsychiatricClinicCheckHurtYourself ของ HOSxP"}
+        Try
+            Dim v = (Await FirstStringAsync("SELECT PsychiatricClinicCheckHurtYourself(@hn, @user) AS r", "r",
+                                            P("@hn", hn), P("@user", If(hosUser, ""))).ConfigureAwait(False)).Trim()
+            If v = "" Then
+                c.Status = ScreeningStatus.NotRequired
+                c.Detail = "ไม่มีข้อความแจ้ง"
+            Else
+                c.Status = ScreeningStatus.Due
+                c.Detail = v
+            End If
+        Catch ex As Exception
+            Return Unavailable(c, ex)
+        End Try
+        Return c
     End Function
 
     ' classLogin.checkLoginOnComputer

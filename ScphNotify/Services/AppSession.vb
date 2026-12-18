@@ -95,7 +95,36 @@ Public NotInheritable Class AppSession
     ''' <summary>ข้อความเวอร์ชัน + ผู้พัฒนา</summary>
     Public Shared ReadOnly Property VersionLine As String
         Get
-            Return $"{VersionText}  ·  {DeveloperText}"
+            Dim built = BuildTimeText
+            Return $"{VersionText}{If(built = "", "", $" ({built})")}  ·  {DeveloperText}"
+        End Get
+    End Property
+
+    ''' <summary>
+    ''' วันเวลาที่ build เวอร์ชันนี้ — ฝังไว้ตอน build ด้วย AssemblyMetadata "BuildTime" (ดู ScphNotify.vbproj)
+    ''' ไม่มี (build แบบอื่น) = ใช้เวลาแก้ไขไฟล์ .dll ของโปรแกรมแทน
+    ''' </summary>
+    Public Shared ReadOnly Property BuildTime As Date?
+        Get
+            Try
+                Dim asm = Assembly.GetExecutingAssembly()
+                Dim meta = asm.GetCustomAttributes(Of AssemblyMetadataAttribute)().
+                               FirstOrDefault(Function(a) a.Key = "BuildTime")
+                Dim d As Date
+                If meta IsNot Nothing AndAlso Date.TryParseExact(meta.Value, "yyyy-MM-ddTHH:mm:ss",
+                        Globalization.CultureInfo.InvariantCulture, Globalization.DateTimeStyles.None, d) Then Return d
+                If asm.Location <> "" Then Return IO.File.GetLastWriteTime(asm.Location)
+            Catch
+            End Try
+            Return Nothing
+        End Get
+    End Property
+
+    ''' <summary>เช่น "18 ธ.ค. 2569 15:53"</summary>
+    Public Shared ReadOnly Property BuildTimeText As String
+        Get
+            Dim d = BuildTime
+            Return If(d.HasValue, ThaiDate.MediumDate(d.Value) & " " & d.Value.ToString("HH:mm", Globalization.CultureInfo.InvariantCulture), "")
         End Get
     End Property
 
@@ -116,11 +145,19 @@ Public NotInheritable Class AppSession
         End Get
     End Property
 
+    ''' <summary>
+    ''' ชื่อเครื่องแบบเดียวกับที่ HOSxP บันทึกลง vn_lock.lock_computer / onlineuser.servername
+    ''' = ชื่อ NetBIOS ของ Windows (ตัวพิมพ์ใหญ่ ยาวไม่เกิน 15 ตัว)
+    ''' เดิมใช้ Dns.GetHostName() ซึ่งได้ชื่อเต็ม — เครื่องที่ชื่อยาวเกิน 15 ตัว (เช่น NB-Lenovo-Komsan → HOSxP เก็บเป็น NB-LENOVO-KOMSA)
+    ''' จึงหาผู้ป่วยที่ล็อกไว้ไม่เจอ (แก้ 18 ธ.ค. 2569)
+    ''' </summary>
     Private Shared Function GetComputerName() As String
+        Dim name = Environment.MachineName
+        If Not String.IsNullOrWhiteSpace(name) Then Return name
         Try
             Return Net.Dns.GetHostName()
         Catch
-            Return Environment.MachineName
+            Return ""
         End Try
     End Function
 

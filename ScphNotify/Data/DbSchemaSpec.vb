@@ -113,8 +113,8 @@ Public NotInheritable Class DbSchemaSpec
         list.Add(T("lab_head", "ใบสั่ง LAB", "lab_order_number", "hn", "report_date"))
         list.Add(T("lab_order", "ผล LAB รายรายการ — ใช้ทุกหน้าที่เกี่ยวกับ LAB",
                    "lab_order_number", "lab_items_name_ref", "lab_order_result", "lab_items_code"))
-        list.Add(T("lab_items", "รายการตรวจ LAB — ใช้ค้นหาชื่อรายการและ eGFR",
-                   "lab_items_code", "lab_items_name"))
+        list.Add(T("lab_items", "รายการตรวจ LAB — ใช้ค้นหาชื่อรายการและ eGFR · provis_labcode = รหัส LABTEST ใช้คัดกรองไวรัสตับอักเสบ บี/ซี (ไม่มีจะจับจากชื่อแทน)",
+                   "lab_items_code", "lab_items_name", "provis_labcode"))
         list.Add(T("lab_items_sub_group", "กลุ่มย่อยของรายการ LAB — ใช้จัดกลุ่มในรายงาน",
                    "lab_items_sub_group_code", "lab_items_sub_group_name"))
         list.Add(T("opitemrece", "รายการค่าบริการ — ใช้หาผู้ป่วยฟอกไต (HD/CAPD) และรายการยา",
@@ -124,6 +124,10 @@ Public NotInheritable Class DbSchemaSpec
         list.Add(T("clinicmember", "ทะเบียนสมาชิกคลินิก — ใช้ตรวจว่าลงทะเบียนคลินิก DM/HT แล้วหรือยัง", "hn", "clinic"))
         list.Add(T("clinic_visit", "การมาตามคลินิก — ใช้คำนวณ CVD Risk", "vn"))
         list.Add(T("oapp", "นัดครั้งถัดไป", "hn", "nextdate", "depcode"))
+        list.Add(T("icd_tb_screen_cxr", "ICD10 ที่ต้องคัดกรอง Chest X-Ray (ตารางที่โรงพยาบาลสร้างเอง) — หน้าที่ต้องคัดกรองในปี", "icd10"))
+        list.Add(T("hr_person", "ทะเบียนบุคลากร — เกณฑ์บุคลากรสาธารณสุขของการคัดกรอง Chest X-Ray", "HR_CID", "HR_STATUS_ID"))
+        list.Add(T("xray_report", "ผลอ่าน X-Ray — ใช้ดูว่าถ่าย Chest X-Ray แล้วในปีงบนี้หรือยัง", "xn", "hn", "xray_items_code", "report_date"))
+        list.Add(T("xray_items", "รายการ X-Ray — ใช้หารายการที่ชื่อมีคำว่า Chest", "xray_items_code", "xray_items_name"))
         list.Add(T("app_storage", "ค่าตั้งค่าของโปรแกรมแยกตามเครื่อง (หน้าตั้งค่า)",
                    "app_storage_id", "computer_name", "storage_section", "storage_key", "storage_value"))
         list.Add(T("opduser", "บัญชีผู้ใช้ HOSxP — ใช้ล็อกอินผู้ดูแลระบบก่อนเข้าหน้าตั้งค่าฐานข้อมูล",
@@ -140,6 +144,9 @@ Public NotInheritable Class DbSchemaSpec
         '──────── ฟังก์ชันของ HOSxP ────────
         list.Add(R("ThaiCVRiskCal", "คำนวณคะแนนความเสี่ยงโรคหัวใจและหลอดเลือด — หน้า CVD Risk"))
         list.Add(R("HtDmCheckLabComplete", "ตรวจคัดกรอง ตา ไต เท้า — หน้า Medical Care"))
+        list.Add(R("YearBudgetString", "ปีงบประมาณ — หน้าที่ต้องคัดกรองในปี (ไม่มีจะคำนวณเอง)"))
+        list.Add(R("labHbTyping", "ข้อความแจ้ง Hb Typing — หน้าที่ต้องคัดกรองในปี"))
+        list.Add(R("PsychiatricClinicCheckHurtYourself", "คลินิกจิตเวช ประเมินการทำร้ายตนเอง — หน้าที่ต้องคัดกรองในปี"))
         list.Add(R("ThaiDateShort", "แปลงวันที่เป็นรูปแบบไทยแบบย่อ"))
         list.Add(R("get_serialnumber", "ขอเลขลำดับถัดไปของตาราง — ใช้ตอนบันทึกค่าตั้งค่าลง app_storage"))
 

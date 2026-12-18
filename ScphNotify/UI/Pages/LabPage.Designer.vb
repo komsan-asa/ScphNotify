@@ -22,42 +22,40 @@ Partial Class LabPage
     'Do not modify it using the code editor.
     <System.Diagnostics.DebuggerStepThrough()>
     Private Sub InitializeComponent()
+        components = New System.ComponentModel.Container()
         pnlPageHeader = New Panel()
         lblSubtitle = New Label()
         lblTitle = New Label()
         tlpMain = New TableLayoutPanel()
-        tlpTop = New TableLayoutPanel()
-        cardFilter = New CardPanel()
-        tlpFilter = New TableLayoutPanel()
-        lblSearch = New Label()
-        lblLab = New Label()
-        lblYearFrom = New Label()
-        lblYearTo = New Label()
+        tlpLeft = New TableLayoutPanel()
+        cardList = New CardPanel()
+        lstLab = New ModernListBox()
+        lblListEmpty = New Label()
+        pnlSearch = New Panel()
         txtSearch = New ModernTextBox()
-        cmbLab = New ComboBox()
-        cmbYearFrom = New ComboBox()
-        cmbYearTo = New ComboBox()
-        flpActions = New FlowLayoutPanel()
-        btnShow = New ModernButton()
-        btnPrint = New ModernButton()
         cardFerritin = New CardPanel()
         lstFerritin = New ModernListBox()
         lblNoFerritin = New Label()
-        pnlViewBar = New Panel()
+        tlpRight = New TableLayoutPanel()
+        pnlBar = New Panel()
+        lblLabName = New Label()
         lblResultInfo = New Label()
+        segPeriod = New SegmentedControl()
         segView = New SegmentedControl()
+        btnPrint = New ModernButton()
         cardResult = New CardPanel()
         dgvLab = New DataGridView()
         chartLab = New LineChart()
         emptyLab = New EmptyState()
+        tmrSelect = New Timer(components)
         pnlPageHeader.SuspendLayout()
         tlpMain.SuspendLayout()
-        tlpTop.SuspendLayout()
-        cardFilter.SuspendLayout()
-        tlpFilter.SuspendLayout()
-        flpActions.SuspendLayout()
+        tlpLeft.SuspendLayout()
+        cardList.SuspendLayout()
+        pnlSearch.SuspendLayout()
         cardFerritin.SuspendLayout()
-        pnlViewBar.SuspendLayout()
+        tlpRight.SuspendLayout()
+        pnlBar.SuspendLayout()
         cardResult.SuspendLayout()
         CType(dgvLab, System.ComponentModel.ISupportInitialize).BeginInit()
         SuspendLayout()
@@ -79,9 +77,9 @@ Partial Class LabPage
         lblSubtitle.ForeColor = Color.FromArgb(CByte(71), CByte(85), CByte(105))
         lblSubtitle.Location = New Point(1, 33)
         lblSubtitle.Name = "lblSubtitle"
-        lblSubtitle.Size = New Size(460, 17)
+        lblSubtitle.Size = New Size(520, 17)
         lblSubtitle.TabIndex = 1
-        lblSubtitle.Text = "LAB Result · ค้นหาผล LAB ย้อนหลัง ดูเป็นตารางหรือกราฟ และพิมพ์รายงาน"
+        lblSubtitle.Text = "LAB Result · พิมพ์ค้นหาหรือคลิกรายการ LAB ทางซ้าย ผลแสดงทันที ดูเป็นตารางหรือกราฟ และพิมพ์รายงาน"
         '
         'lblTitle
         '
@@ -96,196 +94,90 @@ Partial Class LabPage
         '
         'tlpMain
         '
-        tlpMain.ColumnCount = 1
+        tlpMain.ColumnCount = 2
+        tlpMain.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 314.0F))
         tlpMain.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
-        tlpMain.Controls.Add(tlpTop, 0, 0)
-        tlpMain.Controls.Add(pnlViewBar, 0, 1)
-        tlpMain.Controls.Add(cardResult, 0, 2)
+        tlpMain.Controls.Add(tlpLeft, 0, 0)
+        tlpMain.Controls.Add(tlpRight, 1, 0)
         tlpMain.Dock = DockStyle.Fill
         tlpMain.Location = New Point(0, 66)
         tlpMain.Name = "tlpMain"
-        tlpMain.RowCount = 3
-        tlpMain.RowStyles.Add(New RowStyle(SizeType.Absolute, 166.0F))
-        tlpMain.RowStyles.Add(New RowStyle(SizeType.Absolute, 54.0F))
+        tlpMain.RowCount = 1
         tlpMain.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         tlpMain.Size = New Size(900, 534)
         tlpMain.TabIndex = 1
         '
-        'tlpTop
+        'tlpLeft
         '
-        tlpTop.ColumnCount = 2
-        tlpTop.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 72.0F))
-        tlpTop.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 28.0F))
-        tlpTop.Controls.Add(cardFilter, 0, 0)
-        tlpTop.Controls.Add(cardFerritin, 1, 0)
-        tlpTop.Dock = DockStyle.Fill
-        tlpTop.Location = New Point(0, 0)
-        tlpTop.Margin = New Padding(0)
-        tlpTop.Name = "tlpTop"
-        tlpTop.RowCount = 1
-        tlpTop.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
-        tlpTop.Size = New Size(900, 166)
-        tlpTop.TabIndex = 0
+        tlpLeft.ColumnCount = 1
+        tlpLeft.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
+        tlpLeft.Controls.Add(cardList, 0, 0)
+        tlpLeft.Controls.Add(cardFerritin, 0, 1)
+        tlpLeft.Dock = DockStyle.Fill
+        tlpLeft.Location = New Point(0, 0)
+        tlpLeft.Margin = New Padding(0, 0, 14, 0)
+        tlpLeft.Name = "tlpLeft"
+        tlpLeft.RowCount = 2
+        tlpLeft.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
+        tlpLeft.RowStyles.Add(New RowStyle(SizeType.Absolute, 150.0F))
+        tlpLeft.Size = New Size(300, 534)
+        tlpLeft.TabIndex = 0
         '
-        'cardFilter
+        'cardList
         '
-        cardFilter.Controls.Add(tlpFilter)
-        cardFilter.Dock = DockStyle.Fill
-        cardFilter.IconKind = IconKind.Search
-        cardFilter.Location = New Point(0, 0)
-        cardFilter.Margin = New Padding(0, 0, 14, 12)
-        cardFilter.Name = "cardFilter"
-        cardFilter.Size = New Size(634, 154)
-        cardFilter.TabIndex = 0
-        cardFilter.Title = "ประวัติ LAB"
+        cardList.Controls.Add(lstLab)
+        cardList.Controls.Add(lblListEmpty)
+        cardList.Controls.Add(pnlSearch)
+        cardList.Dock = DockStyle.Fill
+        cardList.IconKind = IconKind.Flask
+        cardList.Location = New Point(0, 0)
+        cardList.Margin = New Padding(0)
+        cardList.Name = "cardList"
+        cardList.Padding = New Padding(14, 16, 14, 10)
+        cardList.Size = New Size(300, 384)
+        cardList.TabIndex = 0
+        cardList.Title = "LAB ของผู้ป่วย"
         '
-        'tlpFilter
+        'lstLab
         '
-        tlpFilter.ColumnCount = 5
-        tlpFilter.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 42.0F))
-        tlpFilter.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 58.0F))
-        tlpFilter.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 92.0F))
-        tlpFilter.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 92.0F))
-        tlpFilter.ColumnStyles.Add(New ColumnStyle())
-        tlpFilter.Controls.Add(lblSearch, 0, 0)
-        tlpFilter.Controls.Add(lblLab, 1, 0)
-        tlpFilter.Controls.Add(lblYearFrom, 2, 0)
-        tlpFilter.Controls.Add(lblYearTo, 3, 0)
-        tlpFilter.Controls.Add(txtSearch, 0, 1)
-        tlpFilter.Controls.Add(cmbLab, 1, 1)
-        tlpFilter.Controls.Add(cmbYearFrom, 2, 1)
-        tlpFilter.Controls.Add(cmbYearTo, 3, 1)
-        tlpFilter.Controls.Add(flpActions, 4, 1)
-        tlpFilter.Dock = DockStyle.Fill
-        tlpFilter.Location = New Point(16, 56)
-        tlpFilter.Name = "tlpFilter"
-        tlpFilter.RowCount = 2
-        tlpFilter.RowStyles.Add(New RowStyle(SizeType.Absolute, 24.0F))
-        tlpFilter.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
-        tlpFilter.Size = New Size(602, 82)
-        tlpFilter.TabIndex = 0
+        lstLab.Dock = DockStyle.Fill
+        lstLab.Location = New Point(14, 106)
+        lstLab.Name = "lstLab"
+        lstLab.RowHeight = 52
+        lstLab.Size = New Size(272, 268)
+        lstLab.TabIndex = 1
         '
-        'lblSearch
+        'lblListEmpty
         '
-        lblSearch.AutoSize = True
-        lblSearch.Font = New Font("Leelawadee UI", 9.0F)
-        lblSearch.ForeColor = Color.FromArgb(CByte(71), CByte(85), CByte(105))
-        lblSearch.Location = New Point(3, 0)
-        lblSearch.Name = "lblSearch"
-        lblSearch.Size = New Size(60, 16)
-        lblSearch.TabIndex = 0
-        lblSearch.Text = "ช่วยกรอง"
+        lblListEmpty.Dock = DockStyle.Fill
+        lblListEmpty.ForeColor = Color.FromArgb(CByte(148), CByte(163), CByte(184))
+        lblListEmpty.Location = New Point(14, 106)
+        lblListEmpty.Name = "lblListEmpty"
+        lblListEmpty.Padding = New Padding(8)
+        lblListEmpty.Size = New Size(272, 268)
+        lblListEmpty.TabIndex = 2
+        lblListEmpty.TextAlign = ContentAlignment.MiddleCenter
+        lblListEmpty.Visible = False
         '
-        'lblLab
+        'pnlSearch
         '
-        lblLab.AutoSize = True
-        lblLab.Font = New Font("Leelawadee UI", 9.0F)
-        lblLab.ForeColor = Color.FromArgb(CByte(71), CByte(85), CByte(105))
-        lblLab.Location = New Point(150, 0)
-        lblLab.Name = "lblLab"
-        lblLab.Size = New Size(66, 16)
-        lblLab.TabIndex = 1
-        lblLab.Text = "รายการ LAB"
-        '
-        'lblYearFrom
-        '
-        lblYearFrom.AutoSize = True
-        lblYearFrom.Font = New Font("Leelawadee UI", 9.0F)
-        lblYearFrom.ForeColor = Color.FromArgb(CByte(71), CByte(85), CByte(105))
-        lblYearFrom.Location = New Point(360, 0)
-        lblYearFrom.Name = "lblYearFrom"
-        lblYearFrom.Size = New Size(52, 16)
-        lblYearFrom.TabIndex = 2
-        lblYearFrom.Text = "ปีเริ่มต้น"
-        '
-        'lblYearTo
-        '
-        lblYearTo.AutoSize = True
-        lblYearTo.Font = New Font("Leelawadee UI", 9.0F)
-        lblYearTo.ForeColor = Color.FromArgb(CByte(71), CByte(85), CByte(105))
-        lblYearTo.Location = New Point(452, 0)
-        lblYearTo.Name = "lblYearTo"
-        lblYearTo.Size = New Size(48, 16)
-        lblYearTo.TabIndex = 3
-        lblYearTo.Text = "ปีสิ้นสุด"
+        pnlSearch.Controls.Add(txtSearch)
+        pnlSearch.Dock = DockStyle.Top
+        pnlSearch.Location = New Point(14, 56)
+        pnlSearch.Name = "pnlSearch"
+        pnlSearch.Padding = New Padding(0, 0, 0, 10)
+        pnlSearch.Size = New Size(272, 50)
+        pnlSearch.TabIndex = 0
         '
         'txtSearch
         '
         txtSearch.Dock = DockStyle.Top
         txtSearch.IconKind = IconKind.Search
-        txtSearch.Location = New Point(3, 27)
+        txtSearch.Location = New Point(0, 0)
         txtSearch.Name = "txtSearch"
-        txtSearch.PlaceholderText = "พิมพ์แล้วกด Enter"
-        txtSearch.Size = New Size(141, 38)
-        txtSearch.TabIndex = 4
-        '
-        'cmbLab
-        '
-        cmbLab.AutoCompleteMode = AutoCompleteMode.SuggestAppend
-        cmbLab.AutoCompleteSource = AutoCompleteSource.ListItems
-        cmbLab.Dock = DockStyle.Top
-        cmbLab.DropDownHeight = 320
-        cmbLab.Font = New Font("Leelawadee UI", 11.0F)
-        cmbLab.IntegralHeight = False
-        cmbLab.Location = New Point(150, 30)
-        cmbLab.Margin = New Padding(3, 6, 3, 3)
-        cmbLab.Name = "cmbLab"
-        cmbLab.Size = New Size(204, 28)
-        cmbLab.TabIndex = 5
-        '
-        'cmbYearFrom
-        '
-        cmbYearFrom.Dock = DockStyle.Top
-        cmbYearFrom.DropDownStyle = ComboBoxStyle.DropDownList
-        cmbYearFrom.Font = New Font("Leelawadee UI", 11.0F)
-        cmbYearFrom.Location = New Point(360, 30)
-        cmbYearFrom.Margin = New Padding(3, 6, 3, 3)
-        cmbYearFrom.Name = "cmbYearFrom"
-        cmbYearFrom.Size = New Size(86, 28)
-        cmbYearFrom.TabIndex = 6
-        '
-        'cmbYearTo
-        '
-        cmbYearTo.Dock = DockStyle.Top
-        cmbYearTo.DropDownStyle = ComboBoxStyle.DropDownList
-        cmbYearTo.Font = New Font("Leelawadee UI", 11.0F)
-        cmbYearTo.Location = New Point(452, 30)
-        cmbYearTo.Margin = New Padding(3, 6, 3, 3)
-        cmbYearTo.Name = "cmbYearTo"
-        cmbYearTo.Size = New Size(86, 28)
-        cmbYearTo.TabIndex = 7
-        '
-        'flpActions
-        '
-        flpActions.AutoSize = True
-        flpActions.AutoSizeMode = AutoSizeMode.GrowAndShrink
-        flpActions.Controls.Add(btnShow)
-        flpActions.Controls.Add(btnPrint)
-        flpActions.Location = New Point(544, 24)
-        flpActions.Margin = New Padding(6, 0, 0, 0)
-        flpActions.Name = "flpActions"
-        flpActions.Size = New Size(222, 44)
-        flpActions.TabIndex = 8
-        flpActions.WrapContents = False
-        '
-        'btnShow
-        '
-        btnShow.IconKind = IconKind.Search
-        btnShow.Location = New Point(3, 3)
-        btnShow.Name = "btnShow"
-        btnShow.Size = New Size(112, 38)
-        btnShow.TabIndex = 0
-        btnShow.Text = "แสดงผล"
-        '
-        'btnPrint
-        '
-        btnPrint.IconKind = IconKind.Printer
-        btnPrint.Kind = ButtonVariant.Secondary
-        btnPrint.Location = New Point(121, 3)
-        btnPrint.Name = "btnPrint"
-        btnPrint.Size = New Size(98, 38)
-        btnPrint.TabIndex = 1
-        btnPrint.Text = "พิมพ์"
+        txtSearch.PlaceholderText = "ค้นหา LAB เช่น egfr, hba1c (Ctrl+F)"
+        txtSearch.Size = New Size(272, 38)
+        txtSearch.TabIndex = 0
         '
         'cardFerritin
         '
@@ -294,11 +186,11 @@ Partial Class LabPage
         cardFerritin.Dock = DockStyle.Fill
         cardFerritin.IconKind = IconKind.Droplet
         cardFerritin.IconLevel = AlertLevel.Danger
-        cardFerritin.Location = New Point(648, 0)
-        cardFerritin.Margin = New Padding(0, 0, 0, 12)
+        cardFerritin.Location = New Point(0, 396)
+        cardFerritin.Margin = New Padding(0, 12, 0, 0)
         cardFerritin.Name = "cardFerritin"
         cardFerritin.Padding = New Padding(16, 16, 16, 8)
-        cardFerritin.Size = New Size(252, 154)
+        cardFerritin.Size = New Size(300, 138)
         cardFerritin.TabIndex = 1
         cardFerritin.Title = "Ferritin ล่าสุด"
         '
@@ -308,7 +200,7 @@ Partial Class LabPage
         lstFerritin.Location = New Point(16, 56)
         lstFerritin.Name = "lstFerritin"
         lstFerritin.RowHeight = 30
-        lstFerritin.Size = New Size(220, 90)
+        lstFerritin.Size = New Size(268, 74)
         lstFerritin.TabIndex = 0
         '
         'lblNoFerritin
@@ -317,40 +209,91 @@ Partial Class LabPage
         lblNoFerritin.ForeColor = Color.FromArgb(CByte(148), CByte(163), CByte(184))
         lblNoFerritin.Location = New Point(16, 56)
         lblNoFerritin.Name = "lblNoFerritin"
-        lblNoFerritin.Size = New Size(220, 90)
+        lblNoFerritin.Size = New Size(268, 74)
         lblNoFerritin.TabIndex = 1
         lblNoFerritin.Text = "ไม่มีผล Ferritin"
         lblNoFerritin.TextAlign = ContentAlignment.MiddleCenter
         lblNoFerritin.Visible = False
         '
-        'pnlViewBar
+        'tlpRight
         '
-        pnlViewBar.Controls.Add(lblResultInfo)
-        pnlViewBar.Controls.Add(segView)
-        pnlViewBar.Dock = DockStyle.Fill
-        pnlViewBar.Location = New Point(0, 166)
-        pnlViewBar.Margin = New Padding(0)
-        pnlViewBar.Name = "pnlViewBar"
-        pnlViewBar.Size = New Size(900, 54)
-        pnlViewBar.TabIndex = 1
+        tlpRight.ColumnCount = 1
+        tlpRight.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
+        tlpRight.Controls.Add(pnlBar, 0, 0)
+        tlpRight.Controls.Add(cardResult, 0, 1)
+        tlpRight.Dock = DockStyle.Fill
+        tlpRight.Location = New Point(314, 0)
+        tlpRight.Margin = New Padding(0)
+        tlpRight.Name = "tlpRight"
+        tlpRight.RowCount = 2
+        tlpRight.RowStyles.Add(New RowStyle(SizeType.Absolute, 112.0F))
+        tlpRight.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
+        tlpRight.Size = New Size(586, 534)
+        tlpRight.TabIndex = 1
+        '
+        'pnlBar
+        '
+        pnlBar.Controls.Add(btnPrint)
+        pnlBar.Controls.Add(segView)
+        pnlBar.Controls.Add(segPeriod)
+        pnlBar.Controls.Add(lblResultInfo)
+        pnlBar.Controls.Add(lblLabName)
+        pnlBar.Dock = DockStyle.Fill
+        pnlBar.Location = New Point(0, 0)
+        pnlBar.Margin = New Padding(0)
+        pnlBar.Name = "pnlBar"
+        pnlBar.Size = New Size(586, 112)
+        pnlBar.TabIndex = 0
+        '
+        'lblLabName
+        '
+        lblLabName.Anchor = AnchorStyles.Top Or AnchorStyles.Left Or AnchorStyles.Right
+        lblLabName.AutoEllipsis = True
+        lblLabName.Font = New Font("Leelawadee UI", 15.0F, FontStyle.Bold)
+        lblLabName.ForeColor = Color.FromArgb(CByte(15), CByte(23), CByte(42))
+        lblLabName.Location = New Point(0, 0)
+        lblLabName.Name = "lblLabName"
+        lblLabName.Size = New Size(584, 30)
+        lblLabName.TabIndex = 0
+        lblLabName.Text = "เลือก LAB จากรายการทางซ้าย"
         '
         'lblResultInfo
         '
-        lblResultInfo.AutoSize = True
+        lblResultInfo.Anchor = AnchorStyles.Top Or AnchorStyles.Left Or AnchorStyles.Right
+        lblResultInfo.AutoEllipsis = True
         lblResultInfo.Font = New Font("Leelawadee UI", 9.5F)
         lblResultInfo.ForeColor = Color.FromArgb(CByte(71), CByte(85), CByte(105))
-        lblResultInfo.Location = New Point(236, 14)
+        lblResultInfo.Location = New Point(1, 32)
         lblResultInfo.Name = "lblResultInfo"
-        lblResultInfo.Size = New Size(10, 17)
+        lblResultInfo.Size = New Size(583, 20)
         lblResultInfo.TabIndex = 1
+        '
+        'segPeriod
+        '
+        segPeriod.Items = New String() {"1 ปี", "3 ปี", "5 ปี", "ทั้งหมด"}
+        segPeriod.Location = New Point(0, 62)
+        segPeriod.Name = "segPeriod"
+        segPeriod.Size = New Size(280, 38)
+        segPeriod.TabIndex = 2
         '
         'segView
         '
         segView.Items = New String() {"ตาราง", "กราฟ"}
-        segView.Location = New Point(0, 4)
+        segView.Location = New Point(294, 62)
         segView.Name = "segView"
-        segView.Size = New Size(220, 38)
-        segView.TabIndex = 0
+        segView.Size = New Size(170, 38)
+        segView.TabIndex = 3
+        '
+        'btnPrint
+        '
+        btnPrint.Anchor = AnchorStyles.Top Or AnchorStyles.Right
+        btnPrint.IconKind = IconKind.Printer
+        btnPrint.Kind = ButtonVariant.Secondary
+        btnPrint.Location = New Point(486, 62)
+        btnPrint.Name = "btnPrint"
+        btnPrint.Size = New Size(98, 38)
+        btnPrint.TabIndex = 4
+        btnPrint.Text = "พิมพ์"
         '
         'cardResult
         '
@@ -358,19 +301,19 @@ Partial Class LabPage
         cardResult.Controls.Add(chartLab)
         cardResult.Controls.Add(emptyLab)
         cardResult.Dock = DockStyle.Fill
-        cardResult.Location = New Point(0, 220)
+        cardResult.Location = New Point(0, 112)
         cardResult.Margin = New Padding(0)
         cardResult.Name = "cardResult"
         cardResult.Padding = New Padding(10)
-        cardResult.Size = New Size(900, 314)
-        cardResult.TabIndex = 2
+        cardResult.Size = New Size(586, 422)
+        cardResult.TabIndex = 1
         '
         'dgvLab
         '
         dgvLab.Dock = DockStyle.Fill
         dgvLab.Location = New Point(10, 10)
         dgvLab.Name = "dgvLab"
-        dgvLab.Size = New Size(880, 294)
+        dgvLab.Size = New Size(566, 402)
         dgvLab.TabIndex = 0
         dgvLab.Visible = False
         '
@@ -379,28 +322,32 @@ Partial Class LabPage
         chartLab.Dock = DockStyle.Fill
         chartLab.Location = New Point(10, 10)
         chartLab.Name = "chartLab"
-        chartLab.Size = New Size(880, 294)
+        chartLab.Size = New Size(566, 402)
         chartLab.TabIndex = 1
         chartLab.Visible = False
         '
         'emptyLab
         '
         emptyLab.BackColor = Color.White
-        emptyLab.Description = "เลือกรายการ LAB และช่วงปี แล้วกด ""แสดงผล"""
+        emptyLab.Description = "พิมพ์ชื่อ LAB ในช่องค้นหาแล้วกด Enter หรือคลิกที่รายการ ผลจะแสดงทันที"
         emptyLab.Dock = DockStyle.Fill
         emptyLab.IconKind = IconKind.Flask
         emptyLab.Location = New Point(10, 10)
         emptyLab.Name = "emptyLab"
-        emptyLab.Size = New Size(880, 294)
+        emptyLab.Size = New Size(566, 402)
         emptyLab.TabIndex = 2
-        emptyLab.Title = "ยังไม่ได้เลือกรายการ LAB"
+        emptyLab.Title = "เลือกรายการ LAB ทางซ้าย"
+        '
+        'tmrSelect
+        '
+        tmrSelect.Interval = 250
         '
         'LabPage
         '
         AutoScaleDimensions = New SizeF(96.0F, 96.0F)
         AutoScaleMode = AutoScaleMode.Dpi
         AutoScroll = True
-        AutoScrollMinSize = New Size(820, 500)
+        AutoScrollMinSize = New Size(860, 500)
         BackColor = Color.FromArgb(CByte(244), CByte(246), CByte(250))
         Controls.Add(tlpMain)
         Controls.Add(pnlPageHeader)
@@ -410,14 +357,12 @@ Partial Class LabPage
         pnlPageHeader.ResumeLayout(False)
         pnlPageHeader.PerformLayout()
         tlpMain.ResumeLayout(False)
-        tlpTop.ResumeLayout(False)
-        cardFilter.ResumeLayout(False)
-        tlpFilter.ResumeLayout(False)
-        tlpFilter.PerformLayout()
-        flpActions.ResumeLayout(False)
+        tlpLeft.ResumeLayout(False)
+        cardList.ResumeLayout(False)
+        pnlSearch.ResumeLayout(False)
         cardFerritin.ResumeLayout(False)
-        pnlViewBar.ResumeLayout(False)
-        pnlViewBar.PerformLayout()
+        tlpRight.ResumeLayout(False)
+        pnlBar.ResumeLayout(False)
         cardResult.ResumeLayout(False)
         CType(dgvLab, System.ComponentModel.ISupportInitialize).EndInit()
         ResumeLayout(False)
@@ -427,28 +372,25 @@ Partial Class LabPage
     Friend WithEvents lblSubtitle As Label
     Friend WithEvents lblTitle As Label
     Friend WithEvents tlpMain As TableLayoutPanel
-    Friend WithEvents tlpTop As TableLayoutPanel
-    Friend WithEvents cardFilter As CardPanel
-    Friend WithEvents tlpFilter As TableLayoutPanel
-    Friend WithEvents lblSearch As Label
-    Friend WithEvents lblLab As Label
-    Friend WithEvents lblYearFrom As Label
-    Friend WithEvents lblYearTo As Label
+    Friend WithEvents tlpLeft As TableLayoutPanel
+    Friend WithEvents cardList As CardPanel
+    Friend WithEvents lstLab As ModernListBox
+    Friend WithEvents lblListEmpty As Label
+    Friend WithEvents pnlSearch As Panel
     Friend WithEvents txtSearch As ModernTextBox
-    Friend WithEvents cmbLab As ComboBox
-    Friend WithEvents cmbYearFrom As ComboBox
-    Friend WithEvents cmbYearTo As ComboBox
-    Friend WithEvents flpActions As FlowLayoutPanel
-    Friend WithEvents btnShow As ModernButton
-    Friend WithEvents btnPrint As ModernButton
     Friend WithEvents cardFerritin As CardPanel
     Friend WithEvents lstFerritin As ModernListBox
     Friend WithEvents lblNoFerritin As Label
-    Friend WithEvents pnlViewBar As Panel
+    Friend WithEvents tlpRight As TableLayoutPanel
+    Friend WithEvents pnlBar As Panel
+    Friend WithEvents lblLabName As Label
     Friend WithEvents lblResultInfo As Label
+    Friend WithEvents segPeriod As SegmentedControl
     Friend WithEvents segView As SegmentedControl
+    Friend WithEvents btnPrint As ModernButton
     Friend WithEvents cardResult As CardPanel
     Friend WithEvents dgvLab As DataGridView
     Friend WithEvents chartLab As LineChart
     Friend WithEvents emptyLab As EmptyState
+    Friend WithEvents tmrSelect As Timer
 End Class

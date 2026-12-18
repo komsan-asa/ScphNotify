@@ -65,6 +65,9 @@ Public Class PatientSearchDialog
         _busy = True
         btnSearch.Enabled = False
         lblInfo.Text = "กำลังค้นหา..."
+        dgvResult.Visible = False
+        emptyResult.Visible = True
+        emptyResult.ShowBusy("กำลังค้นหา...", $"ค้นหา ""{q}"" ในฐานข้อมูล HOSxP")
         Try
             _rows = Await AppSession.Repository.SearchPatientsAsync(q, MaxRows)
             FillGrid()
@@ -107,6 +110,7 @@ Public Class PatientSearchDialog
                                   "ไม่เคยมารับบริการ"))
         Next
         dgvResult.ClearSelection()
+        emptyResult.Busy = False
         dgvResult.Visible = _rows.Count > 0
         emptyResult.Visible = _rows.Count = 0
         UpdateSelectButton()
@@ -117,6 +121,8 @@ Public Class PatientSearchDialog
         dgvResult.Rows.Clear()
         dgvResult.Visible = False
         emptyResult.Visible = True
+        emptyResult.Busy = False
+        emptyResult.IconKind = IconKind.Search
         emptyResult.Title = title
         emptyResult.Description = description
         UpdateSelectButton()
