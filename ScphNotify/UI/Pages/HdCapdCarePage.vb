@@ -1,15 +1,13 @@
 ''' <summary>
 ''' HD/CAPD Care — ภาพรวมผู้ป่วยบำบัดทดแทนไต
 '''
-''' แบ่งเป็น 2 ส่วนตามที่มาของข้อมูล
-'''   กลุ่ม A (ใช้งานได้จริง) : ดึงจากตารางมาตรฐานของ HOSxP ที่มีข้อมูลอยู่แล้ว
+''' ข้อมูลจริงจากตารางมาตรฐานของ HOSxP เท่านั้น
 '''       - ชนิด/ความถี่การล้างไต : opitemrece + nondrugitems (รายการค่าบริการ)
 '''       - น้ำหนัก / ความดัน      : ovst + opdscreen
 '''       - ผล LAB สำคัญ          : lab_head + lab_order
 '''       - ยาที่ได้รับ            : opitemrece + drugitems
-'''   กลุ่ม B (ตัวอย่างหน้าจอ)  : HOSxP ไม่ได้เก็บค่าเหล่านี้ (Dry weight, UF, BFR, Inflow/Outflow,
-'''       Exit site, อาการเฝ้าระวัง) ต้องสร้างตารางเพิ่มและมีหน้าบันทึกก่อน จึงแสดงเป็นข้อมูลสมมติ
-'''       เพื่อให้ตกลงหน้าตาก่อนลงมือทำจริง — ทุกการ์ดมีป้าย "ตัวอย่าง" กำกับ
+'''   ส่วนตัวอย่างหน้าจอ (Dry weight, UF, BFR, Inflow/Outflow, Exit site, อาการเฝ้าระวัง — ข้อมูลสมมติ)
+'''   ตัดออกแล้ว 19 ธ.ค. 2569 เพราะ HOSxP ไม่ได้เก็บค่าเหล่านี้ แสดงเฉพาะข้อมูลจริง
 ''' </summary>
 Public Class HdCapdCarePage
     Implements IPatientPage
@@ -17,20 +15,13 @@ Public Class HdCapdCarePage
     Private _boundKey As String
     Private _snap As PatientSnapshot
     Private _busy As Boolean
-    Private _mockBuilt As Boolean
 
     Public Sub New()
         InitializeComponent()
         GridStyler.Apply(dgvLabs)
         GridStyler.Apply(dgvDrugs)
-        GridStyler.Apply(dgvSessionLog)
         chartSessions.LineColor = Theme.Primary
         chartVitals.LineColor = Theme.Info
-        bnMock.ShowMessage(
-            "ส่วนด้านล่างนี้เป็นตัวอย่างหน้าจอ ยังไม่ใช่ข้อมูลจริง — HOSxP ไม่ได้เก็บ Dry weight, UF, " &
-            "Blood Flow Rate, Inflow/Outflow, สภาพ Exit site และอาการเฝ้าระวัง " &
-            "ถ้าตกลงหน้าตาแล้วจะสร้างตารางเก็บข้อมูลและหน้าบันทึกให้ต่อ",
-            AlertLevel.Warning, IconKind.Info)
     End Sub
 
     Public Sub ResetBinding() Implements IPatientPage.ResetBinding
@@ -42,7 +33,6 @@ Public Class HdCapdCarePage
         If key = _boundKey Then Return
         _boundKey = key
         _snap = snap
-        BuildMockup()
         If snap Is Nothing Then Return
         LoadAsync()
     End Sub
@@ -221,6 +211,7 @@ Public Class HdCapdCarePage
                                            row.Previous, row.Target)
                 dgvLabs.Rows(idx).Tag = row
             Next
+            GridStyler.FitToContent(dgvLabs)
             dgvLabs.ClearSelection()
         Finally
             dgvLabs.ResumeLayout()
@@ -333,125 +324,10 @@ Public Class HdCapdCarePage
             For Each d In drugs
                 dgvDrugs.Rows.Add(d.DrugName, ThaiDate.MediumDate(d.LastDate), d.Times)
             Next
+            GridStyler.FitToContent(dgvDrugs)
             dgvDrugs.ClearSelection()
         Finally
             dgvDrugs.ResumeLayout()
-        End Try
-    End Sub
-
-    '════════════════════ กลุ่ม B — ตัวอย่างหน้าจอ (ยังไม่มีข้อมูลจริง) ════════════════════
-
-    Private Sub BuildMockup()
-        If _mockBuilt Then Return
-        _mockBuilt = True
-        BuildFluidMock()
-        BuildSessionLogMock()
-        BuildAccessMock()
-        BuildSymptomMock()
-    End Sub
-
-    Private Sub BuildFluidMock()
-        flpFluid.SuspendLayout()
-        Try
-            flpFluid.Controls.Add(BigStat("น้ำหนักแห้ง (Dry weight)", "52.0", "kg", Theme.TextPrimary))
-            flpFluid.Controls.Add(BigStat("น้ำหนักปัจจุบัน", "52.3", "kg", Theme.TextPrimary))
-            flpFluid.Controls.Add(BigStat("ส่วนต่างจากน้ำหนักแห้ง", "+0.3", "kg", Theme.Warning))
-            flpFluid.Controls.Add(Stat("ปัสสาวะ 24 ชม.", "150 ml/วัน  ·  UF รอบล่าสุด 1,800 ml"))
-            Dim chip As New StatusChip("อยู่ในเกณฑ์ (< 1.0 kg)", AlertLevel.Success, IconKind.Check) With {
-                .Margin = New Padding(0, 6, 0, 0)}
-            flpFluid.Controls.Add(chip)
-        Finally
-            flpFluid.ResumeLayout(True)
-        End Try
-    End Sub
-
-    ''' <summary>ตารางรอบล้างไต — คอลัมน์ของ HD (ถ้าเป็น PD จะเปลี่ยนเป็น Inflow/Outflow/Dwell/สีน้ำยา)</summary>
-    Private Sub BuildSessionLogMock()
-        dgvSessionLog.SuspendLayout()
-        Try
-            dgvSessionLog.Columns.Clear()
-            dgvSessionLog.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill
-            GridStyler.AddTextColumn(dgvSessionLog, "c0", "วันที่", 92, DataGridViewContentAlignment.MiddleLeft, 80)
-            GridStyler.AddTextColumn(dgvSessionLog, "c1", "นน.ก่อน", 76, DataGridViewContentAlignment.MiddleRight, 64)
-            GridStyler.AddTextColumn(dgvSessionLog, "c2", "นน.หลัง", 76, DataGridViewContentAlignment.MiddleRight, 64)
-            GridStyler.AddTextColumn(dgvSessionLog, "c3", "UF (ml)", 70, DataGridViewContentAlignment.MiddleRight, 58)
-            GridStyler.AddTextColumn(dgvSessionLog, "c4", "BFR", 62, DataGridViewContentAlignment.MiddleRight, 52)
-            GridStyler.AddTextColumn(dgvSessionLog, "c5", "BP ก่อน/หลัง", 118, DataGridViewContentAlignment.MiddleRight, 104)
-            GridStyler.AddTextColumn(dgvSessionLog, "c6", "เหตุการณ์ระหว่างฟอก", 160, DataGridViewContentAlignment.MiddleLeft, 132)
-
-            Dim rows = New String()() {
-                New String() {"53.8", "52.1", "1,700", "280", "148/88→118/72", "-"},
-                New String() {"54.2", "52.3", "1,900", "280", "152/90→104/62", "ความดันตก ให้ NSS"},
-                New String() {"53.5", "52.0", "1,500", "300", "140/86→120/74", "-"},
-                New String() {"54.0", "52.2", "1,800", "300", "146/88→116/70", "ตะคริวปลายรอบ"},
-                New String() {"53.9", "52.1", "1,800", "280", "150/92→122/76", "-"}}
-            Dim d = Date.Today
-            For i = 0 To rows.Length - 1
-                While d.DayOfWeek <> DayOfWeek.Monday AndAlso d.DayOfWeek <> DayOfWeek.Wednesday AndAlso d.DayOfWeek <> DayOfWeek.Friday
-                    d = d.AddDays(-1)
-                End While
-                Dim cells As New List(Of Object) From {ThaiDate.MediumDate(d)}
-                cells.AddRange(rows(i))
-                dgvSessionLog.Rows.Add(cells.ToArray())
-                d = d.AddDays(-1)
-            Next
-            dgvSessionLog.ClearSelection()
-        Finally
-            dgvSessionLog.ResumeLayout()
-        End Try
-    End Sub
-
-    Private Sub dgvSessionLog_CellFormatting(sender As Object, e As DataGridViewCellFormattingEventArgs) Handles dgvSessionLog.CellFormatting
-        ' ทั้งตารางเป็นตัวอย่าง จึงทำให้จางลงเพื่อไม่ให้สับสนกับข้อมูลจริง
-        e.CellStyle.ForeColor = Theme.TextSecondary
-        If e.ColumnIndex = 6 AndAlso Convert.ToString(e.Value) <> "-" Then
-            e.CellStyle.ForeColor = Theme.WarningText
-        End If
-    End Sub
-
-    Private Sub BuildAccessMock()
-        flpAccess.SuspendLayout()
-        Try
-            flpAccess.Controls.Add(Stat("ชนิดทางเข้าออก", "AVF แขนซ้าย (เปิดใช้ 12 มี.ค. 67)"))
-            flpAccess.Controls.Add(Stat("Thrill / Bruit", "คลำได้ชัด / ฟังได้ชัด"))
-            flpAccess.Controls.Add(Stat("รอบแผล", "ไม่บวม ไม่แดง ไม่มี discharge"))
-            flpAccess.Controls.Add(Stat("ประเมินล่าสุดโดย", "พว.สมศรี  ·  วันนี้ 08:15 น."))
-            Dim chips As New FlowLayoutPanel() With {
-                .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                .Margin = New Padding(0, 8, 0, 0), .WrapContents = True}
-            chips.Controls.Add(SmallChip("ใช้งานได้ปกติ", AlertLevel.Success))
-            chips.Controls.Add(SmallChip("ไม่พบสัญญาณติดเชื้อ", AlertLevel.Success))
-            chips.Controls.Add(SmallChip("ผู้ป่วย PD → Exit site + สีน้ำยาทิ้ง", AlertLevel.Info))
-            flpAccess.Controls.Add(chips)
-        Finally
-            flpAccess.ResumeLayout(True)
-        End Try
-    End Sub
-
-    Private Sub BuildSymptomMock()
-        flpSymptom.SuspendLayout()
-        Try
-            Dim items = New Object() {
-                New Object() {"บวม / น้ำเกิน", AlertLevel.Warning},
-                New Object() {"เหนื่อยหอบ", AlertLevel.Success},
-                New Object() {"ปวดท้อง", AlertLevel.Success},
-                New Object() {"ไข้", AlertLevel.Success},
-                New Object() {"น้ำยาทิ้งขุ่น", AlertLevel.Success},
-                New Object() {"ตะคริว", AlertLevel.Warning},
-                New Object() {"เวียนศีรษะ", AlertLevel.Success},
-                New Object() {"คันตามตัว", AlertLevel.Success}}
-            For Each o In items
-                Dim pair = DirectCast(o, Object())
-                Dim level = DirectCast(pair(1), AlertLevel)
-                Dim text = Convert.ToString(pair(0)) & If(level = AlertLevel.Warning, " : มี", " : ไม่มี")
-                Dim chip As New StatusChip(text, level,
-                                           If(level = AlertLevel.Warning, IconKind.Warning, IconKind.Check)) With {
-                    .Margin = New Padding(0, 0, 8, 8)}
-                flpSymptom.Controls.Add(chip)
-            Next
-            flpSymptom.Controls.Add(Note("บันทึกทุกรอบ พร้อมส่งเข้าแถบแจ้งเตือนเมื่อพบอาการที่ต้องเฝ้าระวัง", Theme.TextMuted))
-        Finally
-            flpSymptom.ResumeLayout(True)
         End Try
     End Sub
 
@@ -469,29 +345,6 @@ Public Class HdCapdCarePage
         p.Controls.Add(New Label() With {
             .AutoSize = True, .Text = value, .Font = Theme.UiFont(10.0F, FontStyle.Bold),
             .ForeColor = Theme.TextPrimary, .Margin = New Padding(0, 1, 0, 0)})
-        Return p
-    End Function
-
-    ''' <summary>ตัวเลขเด่น + หน่วยตัวเล็กต่อท้าย</summary>
-    Private Function BigStat(caption As String, value As String, unit As String, color As Color) As Control
-        Dim p As New FlowLayoutPanel() With {
-            .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            .FlowDirection = FlowDirection.TopDown, .WrapContents = False,
-            .Margin = New Padding(0, 0, 0, 6), .Padding = New Padding(0)}
-        p.Controls.Add(New Label() With {
-            .AutoSize = True, .Text = caption, .Font = Theme.UiFont(8.5F),
-            .ForeColor = Theme.TextMuted, .Margin = New Padding(0)})
-
-        Dim row As New FlowLayoutPanel() With {
-            .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            .WrapContents = False, .Margin = New Padding(0), .Padding = New Padding(0)}
-        row.Controls.Add(New Label() With {
-            .AutoSize = True, .Text = value, .Font = Theme.UiFont(15.0F, FontStyle.Bold),
-            .ForeColor = color, .Margin = New Padding(0)})
-        row.Controls.Add(New Label() With {
-            .AutoSize = True, .Text = unit, .Font = Theme.UiFont(8.5F),
-            .ForeColor = Theme.TextMuted, .Margin = New Padding(3, 10, 0, 0)})
-        p.Controls.Add(row)
         Return p
     End Function
 

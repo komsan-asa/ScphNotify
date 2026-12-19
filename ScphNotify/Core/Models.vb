@@ -175,6 +175,33 @@ Public Class LabResultRow
     Public Property SubGroup As String = ""
 End Class
 
+''' <summary>ผล LAB 1 ครั้ง สำหรับหน้า LAB โรค NCD (มีค่าปกติของรายการไว้ระบายสีผลที่อยู่นอกช่วง)</summary>
+Public Class NcdLabResult
+    Public Property LabName As String = ""
+    Public Property LabCode As String = ""
+    Public Property ReportDate As Date
+    Public Property ResultText As String = ""
+    Public Property NormalValue As String = ""
+
+    Public ReadOnly Property NumericValue As Double?
+        Get
+            Dim v As Double
+            Dim cleaned = If(ResultText, "").Trim().TrimStart("<"c, ">"c, "="c).Trim()
+            If Double.TryParse(cleaned, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, v) Then Return v
+            Return Nothing
+        End Get
+    End Property
+End Class
+
+''' <summary>ข้อมูลทั้งหมดของหน้า LAB โรค NCD — ผล LAB ที่เกี่ยวข้อง (ใหม่สุดก่อน) และ CVD Risk ล่าสุดใน 1 ปี</summary>
+Public Class NcdLabData
+    Public Property Results As New List(Of NcdLabResult)
+    Public Property CvdPercent As Double?
+    Public Property CvdDate As Date?
+    ''' <summary>อ่าน CVD Risk ไม่ได้ (เช่น ไม่มีตาราง cvd_risk_scph) — ข้อความสั้น ๆ ไว้แสดงแทนค่า</summary>
+    Public Property CvdError As String = ""
+End Class
+
 ''' <summary>สถานะของรายการในหน้า "ที่ต้องคัดกรองในปี"</summary>
 Public Enum ScreeningStatus
     ''' <summary>ต้องทำ / ยังไม่ได้ทำในปีงบนี้</summary>
@@ -199,6 +226,8 @@ Public Class ScreeningCheck
     Public Property Detail As String = ""
     ''' <summary>รายการย่อยที่ยังขาด เช่น ตา, Urine Microalbumin</summary>
     Public Property Items As New List(Of String)
+    ''' <summary>เวลาที่ใช้ตรวจเรื่องนี้ (วินาที) — ช่วยหาว่าเรื่องไหนทำให้หน้าช้า</summary>
+    Public Property ElapsedSeconds As Double
 End Class
 
 Public Class YearScreening

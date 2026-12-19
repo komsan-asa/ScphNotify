@@ -63,6 +63,7 @@ Public Class CvdRiskPage
                             CompactLab(r.LabText), If(r.IsDm, "Y", "N"), If(r.IsSmoker, "Y", "N"),
                             If(r.Age.HasValue, r.Age.Value.ToString(), "-"))
         Next
+        GridStyler.FitToContent(dgvCvd)
         dgvCvd.ClearSelection()
 
         ' กราฟ (เรียงจากเก่าไปใหม่)

@@ -106,6 +106,7 @@ Public Class NotifierWidget
         AddHandler Monitor.Countdown, AddressOf OnCountdown
         AddHandler Monitor.OccupationalScreeningRequired, AddressOf OnOccupationalRequired
         AddHandler AppSession.SettingsChanged, AddressOf OnSettingsChanged
+        AddHandler ScreeningService.Updated, AddressOf OnScreeningUpdated
 
         UpdatePatient(Nothing)
         OnMonitorStateChanged(Monitor, EventArgs.Empty)
@@ -388,6 +389,7 @@ Public Class NotifierWidget
         _moreChip = Nothing
 
         If snap Is Nothing Then
+            AddScreeningToBar(Nothing)
             avatar.Active = False
             lblName.Text = If(Monitor.Mode = MonitorMode.Manual, "ยังไม่ได้เลือกผู้ป่วย", "ระบบรอเรียกผู้ป่วย")
             lblMeta.Text = If(Monitor.State = MonitorState.Error, "เชื่อมต่อฐานข้อมูลไม่ได้ — คลิกขวาเพื่อตั้งค่า",
@@ -410,14 +412,22 @@ Public Class NotifierWidget
             For Each a In alerts.Take(MaxChips)
                 _alertChips.Add(New StatusChip(a.Text, a.Level, a.Icon) With {.Compact = True})
             Next
-            If alerts.Count > 0 Then
+            ' ที่ต้องคัดกรองในปี: ป้ายแรก + ข้อความวิ่งต่อท้ายบรรทัด HN (NotifierWidget.Screening.vb)
+            AddScreeningToBar(snap)
+            Dim screeningChip = If(_alertChips.Count > 0 AndAlso _alertChips(0).Level = AlertLevel.Danger AndAlso
+                                   _alertChips(0).IconKind = IconKind.ClipboardCheck, _alertChips(0), Nothing)
+            If _alertTexts.Count > 0 Then
                 ' ป้าย "+N" สร้างไว้เสมอ — LayoutBar ตัดสินว่าต้องยุบกี่ป้ายตามความกว้างที่เหลือ
-                _moreChip = New StatusChip($"+{alerts.Count}", AlertLevel.Neutral) With {.Compact = True, .Visible = False}
+                _moreChip = New StatusChip($"+{_alertTexts.Count}", AlertLevel.Neutral) With {.Compact = True, .Visible = False}
             End If
             Dim chipControls As New List(Of Control)(_alertChips)
             If _moreChip IsNot Nothing Then chipControls.Add(_moreChip)
             For Each c In chipControls
-                AddHandler c.Click, Sub(s1, ev) ShowMainWindow()
+                If c Is screeningChip Then
+                    AddHandler c.Click, Sub(s1, ev) OpenScreeningPage()
+                Else
+                    AddHandler c.Click, Sub(s1, ev) ShowMainWindow()
+                End If
                 c.Cursor = Cursors.Hand
                 c.ContextMenuStrip = _menu
                 flpChips.Controls.Add(c)

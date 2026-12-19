@@ -126,6 +126,7 @@ Public Class OccupationalRegistryPage
                 If(r.NeedsReferral, $"ส่งต่อ ({r.PositiveCount})", "ปกติ"),
                 r.Staff)
         Next
+        GridStyler.FitToContent(dgvRegistry)
         dgvRegistry.ClearSelection()
     End Sub
 

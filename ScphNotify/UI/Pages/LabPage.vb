@@ -223,6 +223,21 @@ Public Class LabPage
         Next
     End Sub
 
+    ''' <summary>
+    ''' เปิดผลของรายการนี้ (เรียกจากหน้า LAB โรค NCD) — รายการโหลดเสร็จแล้วเลือกเลย
+    ''' ยังโหลดไม่เสร็จ = จำไว้ แล้ว LoadSummaryAsync เลือกให้ตอนโหลดเสร็จ
+    ''' </summary>
+    Public Sub ShowLab(labName As String)
+        If String.IsNullOrWhiteSpace(labName) Then Return
+        _lastLab = labName
+        If _summary.Count = 0 Then Return
+        _suppress = True
+        txtSearch.Text = ""
+        _suppress = False
+        ApplyFilter()
+        SelectLab(labName)
+    End Sub
+
     '──────────────── ผลของ LAB ที่เลือก ────────────────
 
     ''' <summary>ช่วงปี พ.ศ. ของปุ่มที่เลือก · คืนจำนวนปีย้อนหลัง (0 = ทั้งหมด)</summary>
@@ -317,6 +332,7 @@ Public Class LabPage
         For Each r In _rows
             dgvLab.Rows.Add(ThaiDate.MediumDate(r.ReportDate), r.Result, r.Flag, r.NormalValue, r.ItemName, r.SubGroup, r.OrderNumber)
         Next
+        GridStyler.FitToContent(dgvLab)
         dgvLab.ClearSelection()
     End Sub
 

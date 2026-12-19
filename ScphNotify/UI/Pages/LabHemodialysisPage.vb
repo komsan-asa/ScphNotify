@@ -164,6 +164,7 @@ Public Class LabHemodialysisPage
                 Next
                 dgvLab.Rows.Add(cells.ToArray())
             Next
+            GridStyler.FitToContent(dgvLab)
             dgvLab.ClearSelection()
         Finally
             dgvLab.ResumeLayout()

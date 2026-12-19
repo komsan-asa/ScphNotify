@@ -76,6 +76,10 @@ Public Interface IHosRepository
     Function HasOccupationalScreeningAsync(vn As String) As Task(Of Boolean)
     Function GetLoginOnComputerAsync(computerName As String) As Task(Of String)
 
+    '── LAB โรค NCD ──
+    ''' <summary>ผล LAB เบาหวาน / ไขมัน / ไต 5 ปีย้อนหลัง (ใหม่สุดก่อน) และ CVD Risk ล่าสุด</summary>
+    Function GetNcdLabsAsync(hn As String) As Task(Of NcdLabData)
+
     '── ที่ต้องคัดกรองในปี (ย้ายมาจาก SYS_VN_PRE_SCRIPT ของ HOSxP) ──
     ''' <summary>ตรวจทุกเรื่องที่ผู้ป่วยต้องทำในปีงบนี้ · hosUser = ผู้ใช้ HOSxP บนเครื่องนี้ (ใช้กับฟังก์ชันของคลินิกจิตเวช)</summary>
     Function GetYearScreeningAsync(hn As String, hosUser As String) As Task(Of YearScreening)

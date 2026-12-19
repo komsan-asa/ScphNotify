@@ -112,7 +112,11 @@ Public NotInheritable Class AppSession
                                FirstOrDefault(Function(a) a.Key = "BuildTime")
                 Dim d As Date
                 If meta IsNot Nothing AndAlso Date.TryParseExact(meta.Value, "yyyy-MM-ddTHH:mm:ss",
-                        Globalization.CultureInfo.InvariantCulture, Globalization.DateTimeStyles.None, d) Then Return d
+                        Globalization.CultureInfo.InvariantCulture, Globalization.DateTimeStyles.None, d) Then
+                    ' เครื่องที่ build ตั้งปฏิทินไทย MSBuild ได้ปี พ.ศ. มา (เช่น 2569) — แปลงกลับเป็น ค.ศ. ก่อน ไม่งั้นบวก 543 ซ้ำเป็น 3112
+                    If d.Year > 2400 Then d = d.AddYears(-543)
+                    Return d
+                End If
                 If asm.Location <> "" Then Return IO.File.GetLastWriteTime(asm.Location)
             Catch
             End Try

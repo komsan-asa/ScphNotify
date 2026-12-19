@@ -15,9 +15,22 @@ Public Class ScreeningPage
     Private _requestId As Integer
     Private _result As YearScreening
 
+    ''' <summary>ข้อความเตือนขอบเขตข้อมูล — แสดงตลอด ใต้แถบสรุป</summary>
+    Private Const ScopeNotice As String =
+        "ตรวจสอบจากข้อมูลใน HIS ของโรงพยาบาลเท่านั้น — การตรวจหรือคัดกรองที่หน่วยบริการอื่น " &
+        "(โรงพยาบาลอื่น รพ.สต. คลินิก) จะไม่ถูกนับ ควรซักประวัติผู้ป่วยก่อนสั่งตรวจซ้ำ"
+
     Public Sub New()
         InitializeComponent()
         flpChecks.Padding = New Padding(0, 0, 0, 12)
+
+        ' แถบเตือนขอบเขตข้อมูล อยู่ใต้แถบสรุป (แทรกลำดับ dock ก่อน pnlSummary = อยู่ถัดลงมา)
+        Dim pnlScope As New Panel With {.Dock = DockStyle.Top, .Height = Theme.Scale(Me, 56), .Padding = New Padding(0, 0, 0, 12)}
+        Dim bnScope As New InfoBanner With {.Dock = DockStyle.Fill}
+        bnScope.ShowMessage(ScopeNotice, AlertLevel.Warning, IconKind.Info)
+        pnlScope.Controls.Add(bnScope)
+        Controls.Add(pnlScope)
+        Controls.SetChildIndex(pnlScope, Controls.GetChildIndex(pnlSummary))
     End Sub
 
     Public Sub ResetBinding() Implements IPatientPage.ResetBinding
@@ -146,9 +159,11 @@ Public Class ScreeningPage
     End Sub
 
     Private Function BuildCard(c As ScreeningCheck) As CardPanel
+        ' เรื่องที่ใช้เวลานาน บอกเวลาไว้ท้ายบรรทัดเกณฑ์ — ใช้หาว่าคำสั่งไหนทำให้หน้าช้า
+        Dim rule = c.Rule & If(c.ElapsedSeconds >= 3, $"  ·  ใช้เวลาตรวจ {c.ElapsedSeconds:0.0} วินาที", "")
         Dim card As New CardPanel With {
             .Title = c.Title,
-            .Subtitle = c.Rule,
+            .Subtitle = rule,
             .IconKind = CheckIcon(c),
             .IconLevel = StatusLevel(c.Status),
             .Padding = New Padding(16, 14, 16, 14),

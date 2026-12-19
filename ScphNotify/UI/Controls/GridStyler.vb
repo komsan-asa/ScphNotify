@@ -80,4 +80,20 @@ Public NotInheritable Class GridStyler
         Return col
     End Function
 
+    ''' <summary>
+    ''' ขยายความกว้างขั้นต่ำของคอลัมน์ให้พอดีข้อมูลที่ใส่แล้ว (รวมตัวหนาจาก CellFormatting)
+    ''' ตาราง Fill ปกติบีบคอลัมน์ตามสัดส่วน ตัวเลขยาว ๆ จึงถูกตัดเป็น "1..." — เรียกหลังใส่แถวเสร็จ
+    ''' ช่องรวมเกินความกว้างตาราง = มีแถบเลื่อนแนวนอนแทนการตัดตัวเลข · names ว่าง = ทุกคอลัมน์
+    ''' </summary>
+    Public Shared Sub FitToContent(grid As DataGridView, ParamArray names As String())
+        If grid.Rows.Count = 0 Then Return
+        Dim maxW = Theme.Scale(grid, 420)
+        For Each col As DataGridViewColumn In grid.Columns
+            If names IsNot Nothing AndAlso names.Length > 0 AndAlso Not names.Contains(col.Name) Then Continue For
+            If Not col.Visible Then Continue For
+            Dim need = col.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, True) + Theme.Scale(grid, 8)
+            If need > col.MinimumWidth Then col.MinimumWidth = Math.Min(need, maxW)
+        Next
+    End Sub
+
 End Class

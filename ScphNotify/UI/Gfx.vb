@@ -62,9 +62,14 @@ Public NotInheritable Class Gfx
         TextRenderer.DrawText(g, s, f, r, c, flags Or TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis)
     End Sub
 
+    ''' <summary>
+    ''' ขนาดของข้อความเมื่อวาดด้วย Text() — วัดแบบเดียวกับตอนวาด (มีระยะขอบซ้ายขวาของ TextRenderer)
+    ''' เดิมวัดแบบ NoPadding แต่วาดแบบมีขอบ ช่องจึงแคบกว่าข้อความทุกครั้ง แล้วถูกตัดเป็น "..."
+    ''' เช่น "129 ราย...", "ลงทะเบียนคลินิกแ...", "CVD Risk 49.0..." (แก้ 19 ธ.ค. 2569)
+    ''' </summary>
     Public Shared Function Measure(s As String, f As Font) As Size
         If String.IsNullOrEmpty(s) Then Return Size.Empty
-        Return TextRenderer.MeasureText(s, f, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.NoPadding Or TextFormatFlags.NoPrefix)
+        Return TextRenderer.MeasureText(s, f, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.NoPrefix)
     End Function
 
     ''' <summary>เติมพื้นหลังด้วยสีของ parent (ใช้ตรงมุมโค้งของคอนโทรล)</summary>

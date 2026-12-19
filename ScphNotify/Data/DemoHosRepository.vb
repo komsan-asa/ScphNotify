@@ -387,6 +387,29 @@ Public Class DemoHosRepository
         Return Delay(_screened.Contains(vn))
     End Function
 
+    Public Function GetNcdLabsAsync(hn As String) As Task(Of NcdLabData) Implements IHosRepository.GetNcdLabsAsync
+        Dim d As New NcdLabData With {.CvdPercent = 12.34, .CvdDate = Date.Today.AddDays(-20)}
+        Dim add = Sub(name As String, normal As String, values As Double(), fmt As String)
+                      For i = 0 To values.Length - 1
+                          d.Results.Add(New NcdLabResult With {
+                              .LabName = name, .NormalValue = normal, .ReportDate = Date.Today.AddDays(-3 - i * 90),
+                              .ResultText = values(i).ToString(fmt, Globalization.CultureInfo.InvariantCulture)})
+                      Next
+                  End Sub
+        add("FBS", "70-110", {142, 156, 131}, "0")
+        add("HbA1C (Glyco.Hb.)", "4-6", {7.2, 9.0, 8.1}, "0.0")
+        add("Urine microalbumin", "0-30", {25, 41}, "0")
+        add("Cholesterol", "0-200", {186, 214}, "0")
+        add("LDL-Cholesterol", "0-130", {120, 142}, "0")
+        add("HDL-Cholesterol", "40-60", {44, 41}, "0")
+        add("Triglyceride", "0-150", {168, 190}, "0")
+        add("Creatinine (blood)", "0.5-1.2", {1.1, 1.05, 0.98}, "0.00")
+        add("eGFR", "90-120", {65, 71, 78}, "0.0")
+        add("Potassium", "3.5-5.1", {4.2, 4.6}, "0.0")
+        d.Results = d.Results.OrderByDescending(Function(x) x.ReportDate).ToList()
+        Return Delay(d)
+    End Function
+
     Public Function GetYearScreeningAsync(hn As String, hosUser As String) As Task(Of YearScreening) Implements IHosRepository.GetYearScreeningAsync
         Dim t = Date.Today
         Dim r As New YearScreening With {.FiscalYear = (If(t.Month >= 10, t.Year + 1, t.Year) + 543).ToString(Globalization.CultureInfo.InvariantCulture)}

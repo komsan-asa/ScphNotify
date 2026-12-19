@@ -407,6 +407,7 @@ Public Class LabCrossTabPage
             Next
         End If
         dgvCross.ResumeLayout()
+        GridStyler.FitToContent(dgvCross)
         dgvCross.ClearSelection()
 
         Dim hasData = dates.Count > 0

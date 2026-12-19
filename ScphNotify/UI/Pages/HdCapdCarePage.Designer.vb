@@ -40,17 +40,6 @@ Partial Class HdCapdCarePage
         dgvLabs = New DataGridView()
         cardDrugs = New CardPanel()
         dgvDrugs = New DataGridView()
-        bnMock = New InfoBanner()
-        tlpMockA = New TableLayoutPanel()
-        cardFluid = New CardPanel()
-        flpFluid = New FlowLayoutPanel()
-        cardSessionLog = New CardPanel()
-        dgvSessionLog = New DataGridView()
-        tlpMockB = New TableLayoutPanel()
-        cardAccess = New CardPanel()
-        flpAccess = New FlowLayoutPanel()
-        cardSymptom = New CardPanel()
-        flpSymptom = New FlowLayoutPanel()
         tip = New ToolTip(components)
         pnlPageHeader.SuspendLayout()
         tlpMain.SuspendLayout()
@@ -61,15 +50,8 @@ Partial Class HdCapdCarePage
         tlpMid.SuspendLayout()
         cardLabs.SuspendLayout()
         cardDrugs.SuspendLayout()
-        tlpMockA.SuspendLayout()
-        cardFluid.SuspendLayout()
-        cardSessionLog.SuspendLayout()
-        tlpMockB.SuspendLayout()
-        cardAccess.SuspendLayout()
-        cardSymptom.SuspendLayout()
         CType(dgvLabs, System.ComponentModel.ISupportInitialize).BeginInit()
         CType(dgvDrugs, System.ComponentModel.ISupportInitialize).BeginInit()
-        CType(dgvSessionLog, System.ComponentModel.ISupportInitialize).BeginInit()
         SuspendLayout()
         '
         'pnlPageHeader
@@ -110,19 +92,13 @@ Partial Class HdCapdCarePage
         tlpMain.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
         tlpMain.Controls.Add(tlpTop, 0, 0)
         tlpMain.Controls.Add(tlpMid, 0, 1)
-        tlpMain.Controls.Add(bnMock, 0, 2)
-        tlpMain.Controls.Add(tlpMockA, 0, 3)
-        tlpMain.Controls.Add(tlpMockB, 0, 4)
         tlpMain.Dock = DockStyle.Fill
         tlpMain.Location = New Point(0, 66)
         tlpMain.Name = "tlpMain"
-        tlpMain.RowCount = 5
+        tlpMain.RowCount = 2
         tlpMain.RowStyles.Add(New RowStyle(SizeType.Absolute, 320.0F))
         tlpMain.RowStyles.Add(New RowStyle(SizeType.Absolute, 306.0F))
-        tlpMain.RowStyles.Add(New RowStyle(SizeType.Absolute, 74.0F))
-        tlpMain.RowStyles.Add(New RowStyle(SizeType.Absolute, 356.0F))
-        tlpMain.RowStyles.Add(New RowStyle(SizeType.Absolute, 320.0F))
-        tlpMain.Size = New Size(980, 1324)
+        tlpMain.Size = New Size(980, 626)
         tlpMain.TabIndex = 1
         '
         'tlpTop
@@ -285,154 +261,12 @@ Partial Class HdCapdCarePage
         dgvDrugs.Size = New Size(431, 220)
         dgvDrugs.TabIndex = 0
         '
-        'bnMock
-        '
-        bnMock.Dock = DockStyle.Fill
-        bnMock.IconKind = IconKind.Info
-        bnMock.Level = AlertLevel.Warning
-        bnMock.Location = New Point(0, 574)
-        bnMock.Margin = New Padding(0, 0, 0, 12)
-        bnMock.Name = "bnMock"
-        bnMock.Size = New Size(980, 62)
-        bnMock.TabIndex = 2
-        '
-        'tlpMockA
-        '
-        tlpMockA.ColumnCount = 2
-        tlpMockA.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 34.0F))
-        tlpMockA.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 66.0F))
-        tlpMockA.Controls.Add(cardFluid, 0, 0)
-        tlpMockA.Controls.Add(cardSessionLog, 1, 0)
-        tlpMockA.Dock = DockStyle.Fill
-        tlpMockA.Location = New Point(0, 648)
-        tlpMockA.Margin = New Padding(0, 0, 0, 12)
-        tlpMockA.Name = "tlpMockA"
-        tlpMockA.RowCount = 1
-        tlpMockA.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
-        tlpMockA.Size = New Size(980, 344)
-        tlpMockA.TabIndex = 3
-        '
-        'cardFluid
-        '
-        cardFluid.Controls.Add(flpFluid)
-        cardFluid.Dock = DockStyle.Fill
-        cardFluid.HeaderRightText = "ตัวอย่าง"
-        cardFluid.IconKind = IconKind.Droplet
-        cardFluid.IconLevel = AlertLevel.Neutral
-        cardFluid.Location = New Point(0, 0)
-        cardFluid.Margin = New Padding(0, 0, 12, 0)
-        cardFluid.Name = "cardFluid"
-        cardFluid.Size = New Size(321, 344)
-        cardFluid.Subtitle = "Dry weight · UF · ปัสสาวะ"
-        cardFluid.TabIndex = 0
-        cardFluid.Title = "สมดุลน้ำ"
-        '
-        'flpFluid
-        '
-        flpFluid.Dock = DockStyle.Fill
-        flpFluid.FlowDirection = FlowDirection.TopDown
-        flpFluid.Location = New Point(16, 70)
-        flpFluid.Name = "flpFluid"
-        flpFluid.Size = New Size(289, 258)
-        flpFluid.TabIndex = 0
-        flpFluid.WrapContents = False
-        '
-        'cardSessionLog
-        '
-        cardSessionLog.Controls.Add(dgvSessionLog)
-        cardSessionLog.Dock = DockStyle.Fill
-        cardSessionLog.HeaderRightText = "ตัวอย่าง"
-        cardSessionLog.IconKind = IconKind.ClipboardCheck
-        cardSessionLog.IconLevel = AlertLevel.Neutral
-        cardSessionLog.Location = New Point(333, 0)
-        cardSessionLog.Margin = New Padding(0)
-        cardSessionLog.Name = "cardSessionLog"
-        cardSessionLog.Padding = New Padding(10)
-        cardSessionLog.Size = New Size(647, 344)
-        cardSessionLog.Subtitle = "ค่าที่ต้องบันทึกทุกรอบ"
-        cardSessionLog.TabIndex = 1
-        cardSessionLog.Title = "บันทึกรอบล้างไต"
-        '
-        'dgvSessionLog
-        '
-        dgvSessionLog.Dock = DockStyle.Fill
-        dgvSessionLog.Location = New Point(10, 64)
-        dgvSessionLog.Name = "dgvSessionLog"
-        dgvSessionLog.Size = New Size(627, 270)
-        dgvSessionLog.TabIndex = 0
-        '
-        'tlpMockB
-        '
-        tlpMockB.ColumnCount = 2
-        tlpMockB.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50.0F))
-        tlpMockB.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50.0F))
-        tlpMockB.Controls.Add(cardAccess, 0, 0)
-        tlpMockB.Controls.Add(cardSymptom, 1, 0)
-        tlpMockB.Dock = DockStyle.Fill
-        tlpMockB.Location = New Point(0, 1004)
-        tlpMockB.Margin = New Padding(0)
-        tlpMockB.Name = "tlpMockB"
-        tlpMockB.RowCount = 1
-        tlpMockB.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
-        tlpMockB.Size = New Size(980, 320)
-        tlpMockB.TabIndex = 4
-        '
-        'cardAccess
-        '
-        cardAccess.Controls.Add(flpAccess)
-        cardAccess.Dock = DockStyle.Fill
-        cardAccess.HeaderRightText = "ตัวอย่าง"
-        cardAccess.IconKind = IconKind.Activity
-        cardAccess.IconLevel = AlertLevel.Neutral
-        cardAccess.Location = New Point(0, 0)
-        cardAccess.Margin = New Padding(0, 0, 12, 0)
-        cardAccess.Name = "cardAccess"
-        cardAccess.Size = New Size(478, 320)
-        cardAccess.Subtitle = "AVF / AVG / Catheter / Exit site"
-        cardAccess.TabIndex = 0
-        cardAccess.Title = "ทางเข้าออกหลอดเลือด"
-        '
-        'flpAccess
-        '
-        flpAccess.AutoScroll = True
-        flpAccess.Dock = DockStyle.Fill
-        flpAccess.FlowDirection = FlowDirection.TopDown
-        flpAccess.Location = New Point(16, 70)
-        flpAccess.Name = "flpAccess"
-        flpAccess.Size = New Size(446, 234)
-        flpAccess.TabIndex = 0
-        flpAccess.WrapContents = False
-        '
-        'cardSymptom
-        '
-        cardSymptom.Controls.Add(flpSymptom)
-        cardSymptom.Dock = DockStyle.Fill
-        cardSymptom.HeaderRightText = "ตัวอย่าง"
-        cardSymptom.IconKind = IconKind.Warning
-        cardSymptom.IconLevel = AlertLevel.Neutral
-        cardSymptom.Location = New Point(490, 0)
-        cardSymptom.Margin = New Padding(0)
-        cardSymptom.Name = "cardSymptom"
-        cardSymptom.Size = New Size(490, 320)
-        cardSymptom.Subtitle = "บันทึกโดยพยาบาลทุกรอบ"
-        cardSymptom.TabIndex = 1
-        cardSymptom.Title = "อาการเฝ้าระวัง"
-        '
-        'flpSymptom
-        '
-        flpSymptom.AutoScroll = True
-        flpSymptom.Dock = DockStyle.Fill
-        flpSymptom.Location = New Point(16, 70)
-        flpSymptom.Name = "flpSymptom"
-        flpSymptom.Size = New Size(458, 234)
-        flpSymptom.TabIndex = 0
-        '
         'HdCapdCarePage
         '
         AutoScaleDimensions = New SizeF(96.0F, 96.0F)
         AutoScaleMode = AutoScaleMode.Dpi
         AutoScroll = True
-        AutoScrollMinSize = New Size(940, 1400)
+        AutoScrollMinSize = New Size(940, 720)
         BackColor = Color.FromArgb(CByte(244), CByte(246), CByte(250))
         Controls.Add(tlpMain)
         Controls.Add(pnlPageHeader)
@@ -449,15 +283,8 @@ Partial Class HdCapdCarePage
         tlpMid.ResumeLayout(False)
         cardLabs.ResumeLayout(False)
         cardDrugs.ResumeLayout(False)
-        tlpMockA.ResumeLayout(False)
-        cardFluid.ResumeLayout(False)
-        cardSessionLog.ResumeLayout(False)
-        tlpMockB.ResumeLayout(False)
-        cardAccess.ResumeLayout(False)
-        cardSymptom.ResumeLayout(False)
         CType(dgvLabs, System.ComponentModel.ISupportInitialize).EndInit()
         CType(dgvDrugs, System.ComponentModel.ISupportInitialize).EndInit()
-        CType(dgvSessionLog, System.ComponentModel.ISupportInitialize).EndInit()
         ResumeLayout(False)
     End Sub
 
@@ -478,16 +305,5 @@ Partial Class HdCapdCarePage
     Friend WithEvents dgvLabs As DataGridView
     Friend WithEvents cardDrugs As CardPanel
     Friend WithEvents dgvDrugs As DataGridView
-    Friend WithEvents bnMock As InfoBanner
-    Friend WithEvents tlpMockA As TableLayoutPanel
-    Friend WithEvents cardFluid As CardPanel
-    Friend WithEvents flpFluid As FlowLayoutPanel
-    Friend WithEvents cardSessionLog As CardPanel
-    Friend WithEvents dgvSessionLog As DataGridView
-    Friend WithEvents tlpMockB As TableLayoutPanel
-    Friend WithEvents cardAccess As CardPanel
-    Friend WithEvents flpAccess As FlowLayoutPanel
-    Friend WithEvents cardSymptom As CardPanel
-    Friend WithEvents flpSymptom As FlowLayoutPanel
     Friend WithEvents tip As ToolTip
 End Class

@@ -915,6 +915,53 @@ Public Class MySqlHosRepository
         Return rows.Count > 0
     End Function
 
+    '──────────────────────── LAB โรค NCD ────────────────────────
+
+    ''' <summary>
+    ''' ชื่อ LAB ที่หน้า LAB โรค NCD ใช้ (REGEXP กับ lab_items_name_ref) — รวมเป็นเงื่อนไขเดียว แล้วแยกเป็นรายการในหน้าจอ
+    ''' Creatinine ใช้รหัส 1808 เหมือน HpiPatient (ชื่อ "Creatinine" ชนกับ Urine creatinine / Creatinine clearance)
+    ''' </summary>
+    Private Const NcdLabPattern As String =
+        "FBS|Fasting|Blood sugar|Glucose|HbA1C|Glyco|malb|Micro ?alb|UACR|Cholesterol|LDL|HDL|Triglyceride|^TG$|eGFR|Creatinine|Potassium|^K$"
+
+    Public Async Function GetNcdLabsAsync(hn As String) As Task(Of NcdLabData) Implements IHosRepository.GetNcdLabsAsync
+        Dim data As New NcdLabData()
+        ' ผลที่รายงานแล้ว 5 ปีย้อนหลัง เรียงแบบ HpiPatient: วันที่รายงาน > เวลารายงาน > เลขใบสั่ง (ใหม่สุดก่อน)
+        data.Results = Await QueryAsync(
+            "SELECT lo.lab_items_name_ref, lo.lab_items_code, lo.lab_order_result, lo.lab_items_normal_value_ref, lh.report_date
+               FROM lab_head lh
+               INNER JOIN lab_order lo ON lo.lab_order_number = lh.lab_order_number
+              WHERE lh.hn = @hn
+                AND lh.report_date IS NOT NULL
+                AND lh.report_date >= CURDATE() - INTERVAL 5 YEAR
+                AND lo.lab_order_result IS NOT NULL AND lo.lab_order_result <> ''
+                AND (lo.lab_items_code = '1808' OR lo.lab_items_name_ref REGEXP @re)
+              ORDER BY lh.report_date DESC, lh.report_time DESC, lh.lab_order_number DESC
+              LIMIT 1500",
+            Function(r) New NcdLabResult With {
+                .LabName = StrOf(r, "lab_items_name_ref"),
+                .LabCode = StrOf(r, "lab_items_code"),
+                .ResultText = StrOf(r, "lab_order_result"),
+                .NormalValue = StrOf(r, "lab_items_normal_value_ref"),
+                .ReportDate = DateOf(r, "report_date").GetValueOrDefault()
+            }, P("@hn", hn), P("@re", NcdLabPattern)).ConfigureAwait(False)
+
+        Try
+            Dim cvd = Await QueryAsync(
+                "SELECT percent_full_score, vstdate FROM cvd_risk_scph
+                  WHERE hn = @hn AND vstdate BETWEEN CURDATE() - INTERVAL 1 YEAR AND CURDATE()
+                  ORDER BY vstdate DESC LIMIT 1",
+                Function(r) Tuple.Create(DblOf(r, "percent_full_score"), DateOf(r, "vstdate")), P("@hn", hn)).ConfigureAwait(False)
+            If cvd.Count > 0 Then
+                data.CvdPercent = cvd(0).Item1
+                data.CvdDate = cvd(0).Item2
+            End If
+        Catch ex As Exception
+            data.CvdError = ShortError(ex)
+        End Try
+        Return data
+    End Function
+
     '──────────────────────── ที่ต้องคัดกรองในปี ────────────────────────
     ' ย้ายมาจาก SYS_VN_PRE_SCRIPT ของ HOSxP (สคริปต์ที่เด้ง showmessage ตอนเลือก VN)
     ' แต่ละเรื่องตรวจแยกกัน — ฐานข้อมูลไหนไม่มีฟังก์ชันใด เรื่องนั้นขึ้น "ตรวจไม่ได้" เรื่องอื่นยังแสดงตามปกติ
@@ -922,24 +969,50 @@ Public Class MySqlHosRepository
 
     Public Async Function GetYearScreeningAsync(hn As String, hosUser As String) As Task(Of YearScreening) Implements IHosRepository.GetYearScreeningAsync
         Dim result As New YearScreening()
-        Try
-            result.FiscalYear = (Await FirstStringAsync("SELECT YearBudgetString(CURDATE()) AS y", "y").ConfigureAwait(False)).Trim()
-        Catch
-            result.FiscalYear = ""
-        End Try
+        ' ปีงบจากฐานข้อมูล ถามพร้อมกับเรื่องอื่น — ไม่ได้ / ช้า = คำนวณเอง
+        Dim fyTask = TryQueryFirstAsync("SELECT YearBudgetString(CURDATE()) AS y", Function(r) StrOf(r, "y"))
+
+        ' ตรวจทุกเรื่องพร้อมกัน (เดิมทีละเรื่อง ~30 คำสั่งต่อกัน) และแต่ละเรื่องรอไม่เกิน ScreeningTimeoutSeconds
+        ' เรื่องที่ช้าเกินขึ้น "ตรวจไม่ได้ — ฐานข้อมูลตอบช้า" เรื่องอื่นแสดงตามปกติ ไม่ต้องรอกันทั้งหน้า
+        Dim checks = Await Task.WhenAll(
+            TimedCheckAsync("dmht", "คลินิกเบาหวาน / ความดัน — ตรวจประจำปี", Function() CheckDmHtAsync(hn)),
+            TimedCheckAsync("cxr", "คัดกรอง Chest X-Ray", Function() CheckChestXrayAsync(hn)),
+            TimedCheckAsync("hbv", "ไวรัสตับอักเสบบี (HBV) — ตรวจ HBsAg", Function() CheckHbvAsync(hn)),
+            TimedCheckAsync("hcv", "ไวรัสตับอักเสบซี (HCV) — ตรวจ Anti-HCV", Function() CheckHcvAsync(hn)),
+            TimedCheckAsync("clozapine", "ยา Clozapine — ตรวจ CBC ในรอบปี", Function() CheckClozapineCbcAsync(hn)),
+            TimedCheckAsync("hbtyping", "Hb Typing", Function() CheckHbTypingAsync(hn)),
+            TimedCheckAsync("psych", "คลินิกจิตเวช — ประเมินการทำร้ายตนเอง", Function() CheckHurtYourselfAsync(hn, hosUser))).ConfigureAwait(False)
+        result.Checks.AddRange(checks)
+
+        If fyTask.IsCompleted AndAlso fyTask.Result.Item1 IsNot Nothing Then result.FiscalYear = fyTask.Result.Item1.Trim()
         If result.FiscalYear = "" Then
             Dim t = Date.Today
             result.FiscalYear = (If(t.Month >= 10, t.Year + 1, t.Year) + 543).ToString(Globalization.CultureInfo.InvariantCulture)
         End If
-
-        result.Checks.Add(Await CheckDmHtAsync(hn).ConfigureAwait(False))
-        result.Checks.Add(Await CheckChestXrayAsync(hn).ConfigureAwait(False))
-        result.Checks.Add(Await CheckHbvAsync(hn).ConfigureAwait(False))
-        result.Checks.Add(Await CheckHcvAsync(hn).ConfigureAwait(False))
-        result.Checks.Add(Await CheckClozapineCbcAsync(hn).ConfigureAwait(False))
-        result.Checks.Add(Await CheckHbTypingAsync(hn).ConfigureAwait(False))
-        result.Checks.Add(Await CheckHurtYourselfAsync(hn, hosUser).ConfigureAwait(False))
         Return result
+    End Function
+
+    ''' <summary>รอผลแต่ละเรื่องได้นานสุดเท่านี้ (คำสั่งที่ค้างอยู่ปล่อยให้หมดเวลาเองเบื้องหลัง)</summary>
+    Private Const ScreeningTimeoutSeconds As Integer = 20
+
+    Private Shared Async Function TimedCheckAsync(key As String, title As String, run As Func(Of Task(Of ScreeningCheck))) As Task(Of ScreeningCheck)
+        Dim sw = Diagnostics.Stopwatch.StartNew()
+        Dim work = Task.Run(run)
+        Dim done = Await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(ScreeningTimeoutSeconds))).ConfigureAwait(False)
+        Dim c As ScreeningCheck
+        If done Is work Then
+            Try
+                c = Await work.ConfigureAwait(False)
+            Catch ex As Exception
+                c = Unavailable(New ScreeningCheck With {.Key = key, .Title = title}, ex)
+            End Try
+        Else
+            c = New ScreeningCheck With {
+                .Key = key, .Title = title, .Status = ScreeningStatus.Unavailable,
+                .Detail = $"ตรวจไม่ได้ — ฐานข้อมูลตอบช้าเกิน {ScreeningTimeoutSeconds} วินาที กด ""ตรวจใหม่"" เพื่อลองอีกครั้ง"}
+        End If
+        c.ElapsedSeconds = sw.Elapsed.TotalSeconds
+        Return c
     End Function
 
     Private Shared Function Unavailable(c As ScreeningCheck, ex As Exception) As ScreeningCheck
@@ -1058,13 +1131,16 @@ Public Class MySqlHosRepository
 
         Dim hits As New List(Of String)
         Dim errors As New List(Of String)
-        For Each cr In criteria
-            Try
-                Dim rows = Await QueryAsync(cr.Item2, cr.Item3, P("@hn", hn), P("@prison", "%ขัง%")).ConfigureAwait(False)
-                If rows.Count > 0 Then hits.Add(cr.Item1 & " — " & rows(0))
-            Catch ex As Exception
-                errors.Add(cr.Item1.Substring(0, cr.Item1.IndexOf("."c) + 1) & " ตรวจไม่ได้: " & ShortError(ex))
-            End Try
+        ' 8 กลุ่มตรวจพร้อมกัน แล้วเรียงผลตามลำดับกลุ่มเดิม
+        Dim crTasks = criteria.Select(Function(cr) TryQueryFirstAsync(cr.Item2, cr.Item3, P("@hn", hn), P("@prison", "%ขัง%"))).ToArray()
+        Dim crResults = Await Task.WhenAll(crTasks).ConfigureAwait(False)
+        For i = 0 To criteria.Count - 1
+            Dim cr = criteria(i)
+            If crResults(i).Item2 <> "" Then
+                errors.Add(cr.Item1.Substring(0, cr.Item1.IndexOf("."c) + 1) & " ตรวจไม่ได้: " & crResults(i).Item2)
+            ElseIf crResults(i).Item1 IsNot Nothing Then
+                hits.Add(cr.Item1 & " — " & crResults(i).Item1)
+            End If
         Next
 
         ' ถ่าย Chest X-Ray แล้วในปีงบนี้หรือยัง (ปีงบ = 1 ต.ค. – 30 ก.ย. แบบเดียวกับฟังก์ชันเดิม)
@@ -1112,6 +1188,16 @@ Public Class MySqlHosRepository
         If cxrError IsNot Nothing Then c.Items.Add(cxrError)
         c.Items.AddRange(errors)
         Return c
+    End Function
+
+    ''' <summary>แถวแรกของคำสั่ง (Nothing = ไม่มีแถว) หรือข้อความผิดพลาดสั้น ๆ — ไม่โยน exception ใช้รันหลายคำสั่งพร้อมกัน</summary>
+    Private Async Function TryQueryFirstAsync(sql As String, map As Func(Of IDataRecord, String), ParamArray ps As MySqlParameter()) As Task(Of Tuple(Of String, String))
+        Try
+            Dim rows = Await QueryAsync(sql, map, ps).ConfigureAwait(False)
+            Return Tuple.Create(If(rows.Count > 0, rows(0), Nothing), "")
+        Catch ex As Exception
+            Return Tuple.Create(CType(Nothing, String), ShortError(ex))
+        End Try
     End Function
 
     Private Shared Function ShortError(ex As Exception) As String
@@ -1335,16 +1421,16 @@ Public Class MySqlHosRepository
                       WHERE pt.hn = @hn
                         AND pt.cid IN (SELECT HR_CID FROM hr_person WHERE HR_CID > 1 AND HR_STATUS_ID IN ('01', '03', '13', '14'))
                       LIMIT 1")}
-            For Each rs In riskSql
-                Try
-                    Dim rows = Await QueryAsync(rs.Item2, Function(r) StrOf(r, "v"), P("@hn", hn), P("@prison", "%ขัง%")).ConfigureAwait(False)
-                    If rows.Count > 0 Then
-                        risks.Add(rs.Item1 & " — " & rows(0))
-                        If rs.Item1.StartsWith("ผู้ต้องขัง") Then isPrisoner = True
-                    End If
-                Catch ex As Exception
-                    errors.Add(rs.Item1 & " ตรวจไม่ได้: " & ShortError(ex))
-                End Try
+            Dim valueOf As Func(Of IDataRecord, String) = Function(r) StrOf(r, "v")
+            Dim rsResults = Await Task.WhenAll(riskSql.Select(Function(rs) TryQueryFirstAsync(rs.Item2, valueOf, P("@hn", hn), P("@prison", "%ขัง%")))).ConfigureAwait(False)
+            For i = 0 To riskSql.Count - 1
+                Dim rs = riskSql(i)
+                If rsResults(i).Item2 <> "" Then
+                    errors.Add(rs.Item1 & " ตรวจไม่ได้: " & rsResults(i).Item2)
+                ElseIf rsResults(i).Item1 IsNot Nothing Then
+                    risks.Add(rs.Item1 & " — " & rsResults(i).Item1)
+                    If rs.Item1.StartsWith("ผู้ต้องขัง") Then isPrisoner = True
+                End If
             Next
 
             Dim bd = Await GetBirthdayAsync(hn).ConfigureAwait(False)

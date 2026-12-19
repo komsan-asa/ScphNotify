@@ -38,6 +38,7 @@ Partial Class MainShell
         navCvd = New NavButton()
         navMedical = New NavButton()
         navScreening = New NavButton()
+        navNcdLab = New NavButton()
         pnlModeBar = New Panel()
         flpMode = New FlowLayoutPanel()
         segMode = New SegmentedControl()
@@ -81,6 +82,7 @@ Partial Class MainShell
         pnlSidebar.Controls.Add(navLab)
         pnlSidebar.Controls.Add(navCvd)
         pnlSidebar.Controls.Add(navScreening)
+        pnlSidebar.Controls.Add(navNcdLab)
         pnlSidebar.Controls.Add(navMedical)
         pnlSidebar.Controls.Add(lblMenuCaption)
         pnlSidebar.Controls.Add(pnlBrand)
@@ -234,6 +236,16 @@ Partial Class MainShell
         navCvd.Size = New Size(216, 46)
         navCvd.TabIndex = 3
         navCvd.Text = "CVD Risk"
+        '
+        'navNcdLab
+        '
+        navNcdLab.Dock = DockStyle.Top
+        navNcdLab.IconKind = IconKind.Gauge
+        navNcdLab.Location = New Point(12, 208)
+        navNcdLab.Name = "navNcdLab"
+        navNcdLab.Size = New Size(216, 46)
+        navNcdLab.TabIndex = 2
+        navNcdLab.Text = "LAB โรค NCD"
         '
         'navScreening
         '
@@ -499,7 +511,7 @@ Partial Class MainShell
         Controls.Add(pnlSidebar)
         Font = New Font("Leelawadee UI", 10.0F)
         KeyPreview = True
-        MinimumSize = New Size(1080, 700)
+        MinimumSize = New Size(1080, 760)   ' 9 เมนูด้านซ้าย + ส่วนสถานะด้านล่าง ไม่ให้ทับกัน
         Name = "MainShell"
         StartPosition = FormStartPosition.CenterScreen
         Text = "SCPH Notify"
@@ -528,6 +540,7 @@ Partial Class MainShell
     Friend WithEvents navSettings As NavButton
     Friend WithEvents navDrug As NavButton
     Friend WithEvents navScreening As NavButton
+    Friend WithEvents navNcdLab As NavButton
     Friend WithEvents navCrossTab As NavButton
     Friend WithEvents navLab As NavButton
     Friend WithEvents navCvd As NavButton

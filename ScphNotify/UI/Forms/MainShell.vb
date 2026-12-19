@@ -56,7 +56,7 @@ Public Class MainShell
         Icon = AppSession.AppIcon
 
         _navs = New Dictionary(Of NavButton, String) From {
-            {navMedical, "medical"}, {navScreening, "screening"}, {navCvd, "cvd"}, {navLab, "lab"},
+            {navMedical, "medical"}, {navNcdLab, "ncdlab"}, {navScreening, "screening"}, {navCvd, "cvd"}, {navLab, "lab"},
             {navCrossTab, "crosstab"}, {navLabHd, "labhd"}, {navHdCapd, "hdcapd"},
             {navDrug, "drug"}, {navSettings, "settings"}}
         For Each nav In _navs.Keys
@@ -231,6 +231,7 @@ Public Class MainShell
         Select Case key
             Case "medical" : page = New MedicalCarePage()
             Case "screening" : page = New ScreeningPage()
+            Case "ncdlab" : page = New NcdLabPage()
             Case "cvd" : page = New CvdRiskPage()
             Case "lab" : page = New LabPage()
             Case "crosstab" : page = New LabCrossTabPage()
@@ -295,6 +296,13 @@ Public Class MainShell
         Else
             Navigate(_currentKey)
         End If
+    End Sub
+
+    ''' <summary>ไปหน้าผล LAB แล้วเปิดรายการนี้ (คลิกแถวในหน้า LAB โรค NCD)</summary>
+    Public Sub OpenLab(labName As String)
+        Navigate("lab")
+        Dim page = TryCast(GetPage("lab"), LabPage)
+        page?.ShowLab(labName)
     End Sub
 
     '──────────────── ตัวเลขบนเมนู "ที่ต้องคัดกรองในปี" ────────────────

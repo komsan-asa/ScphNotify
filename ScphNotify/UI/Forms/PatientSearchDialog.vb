@@ -109,6 +109,7 @@ Public Class PatientSearchDialog
                                   If(p.VisitedToday, "วันนี้", ThaiDate.MediumDate(p.LastVisitDate.Value)),
                                   "ไม่เคยมารับบริการ"))
         Next
+        GridStyler.FitToContent(dgvResult)
         dgvResult.ClearSelection()
         emptyResult.Busy = False
         dgvResult.Visible = _rows.Count > 0
