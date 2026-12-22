@@ -250,12 +250,12 @@ Partial Class MainShell
         'navScreening
         '
         navScreening.Dock = DockStyle.Top
-        navScreening.IconKind = IconKind.ClipboardCheck
+        navScreening.IconKind = IconKind.Bell
         navScreening.Location = New Point(12, 208)
         navScreening.Name = "navScreening"
         navScreening.Size = New Size(216, 46)
         navScreening.TabIndex = 2
-        navScreening.Text = "ที่ต้องคัดกรองในปี"
+        navScreening.Text = "การแจ้งเตือน"
         '
         'navMedical
         '

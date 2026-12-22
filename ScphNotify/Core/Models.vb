@@ -461,7 +461,30 @@ Public Class DisplayPreferences
     ''' <summary>เปิด/ปิดระบบคัดกรองโรคจากการทำงาน (หน้าต่างคัดกรองอัตโนมัติ + เมนูทะเบียน)</summary>
     Public Property EnableOccupational As Boolean = True
 
-    Public Shared ReadOnly Keys As String() = {"cbDmColor", "cbHtColor", "cbCaseHd", "cbEgfr", "cbScreenEyeNepFoot", "cbNextOapp", "cbFerritin", "cbOccupational"}
+    ''' <summary>
+    ''' การแจ้งเตือน (เมนู "การแจ้งเตือน") เปิด/ปิดทีละเรื่อง — key ใน app_storage = "al" + key ของเรื่อง
+    ''' alOnBar = แสดงป้ายและข้อความวิ่งบนแถบย่อ
+    ''' </summary>
+    Public Shared ReadOnly AlertKeys As String() = {"dmrem", "dmht", "cxr", "hbv", "hcv", "clozapine", "hbtyping", "psych"}
+    Public Const AlertOnBarKey As String = "alOnBar"
+    Private ReadOnly _alerts As New Dictionary(Of String, Boolean)(StringComparer.OrdinalIgnoreCase)
+
+    ''' <summary>เปิดการแจ้งเตือนเรื่องนี้ไว้ไหม (ไม่เคยตั้ง = เปิด)</summary>
+    Public Function AlertEnabled(key As String) As Boolean
+        Dim v As Boolean
+        Return Not _alerts.TryGetValue("al" & key, v) OrElse v
+    End Function
+
+    Public ReadOnly Property ShowAlertsOnBar As Boolean
+        Get
+            Dim v As Boolean
+            Return Not _alerts.TryGetValue(AlertOnBarKey, v) OrElse v
+        End Get
+    End Property
+
+    Public Shared ReadOnly Keys As String() =
+        New String() {"cbDmColor", "cbHtColor", "cbCaseHd", "cbEgfr", "cbScreenEyeNepFoot", "cbNextOapp", "cbFerritin", "cbOccupational", AlertOnBarKey}.
+        Concat(AlertKeys.Select(Function(k) "al" & k)).ToArray()
 
     Public Function GetValue(key As String) As Boolean
         Select Case key
@@ -474,6 +497,10 @@ Public Class DisplayPreferences
             Case "cbFerritin" : Return ShowFerritin
             Case "cbOccupational" : Return EnableOccupational
         End Select
+        If key.StartsWith("al", StringComparison.Ordinal) Then
+            Dim v As Boolean
+            Return Not _alerts.TryGetValue(key, v) OrElse v
+        End If
         Return True
     End Function
 
@@ -487,6 +514,8 @@ Public Class DisplayPreferences
             Case "cbNextOapp" : ShowNextAppointment = value
             Case "cbFerritin" : ShowFerritin = value
             Case "cbOccupational" : EnableOccupational = value
+            Case Else
+                If key.StartsWith("al", StringComparison.Ordinal) Then _alerts(key) = value
         End Select
     End Sub
 

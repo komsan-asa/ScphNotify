@@ -190,6 +190,8 @@ Public NotInheritable Class AppSession
         Dim repo = Repository
         DmClinicCode = Await repo.GetClinicCodeAsync("dm_clinic_code")
         HtClinicCode = Await repo.GetClinicCodeAsync("ht_clinic_code")
+        ' จับคู่รหัสของโรงพยาบาล (ไม่มีตาราง = ใช้ค่าเริ่มต้นทุกเรื่อง)
+        Await CodeMappingService.LoadAsync()
 
         Try
             LabYears = Await repo.GetBuddhistYearsAsync()

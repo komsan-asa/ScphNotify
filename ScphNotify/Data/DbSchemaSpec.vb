@@ -194,8 +194,33 @@ Public NotInheritable Class DbSchemaSpec
             "  PRIMARY KEY (`depcode`)" & vbLf &
             ") ENGINE=InnoDB DEFAULT CHARSET=tis620"
         list.Add(dep)
+        list.Add(CodeMappingTable())
 
         Return list
+    End Function
+
+    ''' <summary>ตารางจับคู่รหัสของโรงพยาบาล (หน้า "จับคู่รหัส") — 1 แถว = รหัส 1 รายการของหัวข้อ map_key</summary>
+    Public Shared Function CodeMappingTable() As DbObjectSpec
+        Dim map As New DbObjectSpec With {
+            .Name = "scph_notify_mapping",
+            .Kind = DbObjectKind.Table,
+            .Owner = DbObjectOwner.App,
+            .Purpose = "จับคู่รหัส LAB / ยา / คลินิก / ค่าบริการ / ICD10 / สิทธิ ของโรงพยาบาล (ไม่มี = ใช้ค่าเริ่มต้นของโปรแกรม)"}
+        map.Columns.Add(New DbColumnSpec("map_key", "VARCHAR(40) NOT NULL DEFAULT ''"))
+        map.Columns.Add(New DbColumnSpec("item_code", "VARCHAR(30) NOT NULL DEFAULT ''"))
+        map.Columns.Add(New DbColumnSpec("item_name", "VARCHAR(250) NULL"))
+        map.Columns.Add(New DbColumnSpec("updated_by", "VARCHAR(50) NULL"))
+        map.Columns.Add(New DbColumnSpec("updated_at", "DATETIME NULL"))
+        map.CreateSql =
+            "CREATE TABLE IF NOT EXISTS `scph_notify_mapping` (" & vbLf &
+            "  `map_key` VARCHAR(40) NOT NULL DEFAULT ''," & vbLf &
+            "  `item_code` VARCHAR(30) NOT NULL DEFAULT ''," & vbLf &
+            "  `item_name` VARCHAR(250) NULL," & vbLf &
+            "  `updated_by` VARCHAR(50) NULL," & vbLf &
+            "  `updated_at` DATETIME NULL," & vbLf &
+            "  PRIMARY KEY (`map_key`, `item_code`)" & vbLf &
+            ") ENGINE=InnoDB DEFAULT CHARSET=utf8"
+        Return map
     End Function
 
 End Class

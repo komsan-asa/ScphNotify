@@ -6,6 +6,8 @@ Public Class InfoBanner
 
     Private _level As AlertLevel = AlertLevel.Info
     Private _icon As IconKind = IconKind.Info
+    Private _strong As Boolean
+    Private _strongText As Color = Color.Empty
 
     Public Sub New()
         SetStyle(ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or
@@ -21,6 +23,33 @@ Public Class InfoBanner
         End Get
         Set(value As AlertLevel)
             _level = value
+            Invalidate()
+        End Set
+    End Property
+
+    ''' <summary>
+    ''' True = แบบเข้ม: พื้นสีเข้ม ตัวอักษรขาว ไอคอนสีตามระดับ — ตัดกับพื้นหน้าจอชัด ใช้กับข้อความที่ต้องอ่านทุกครั้ง
+    ''' (เพิ่ม 21 ธ.ค. 2569 สำหรับแถบเตือน "ตรวจสอบจากข้อมูลใน HIS เท่านั้น")
+    ''' </summary>
+    <Category("Appearance"), DefaultValue(False)>
+    Public Property Strong As Boolean
+        Get
+            Return _strong
+        End Get
+        Set(value As Boolean)
+            _strong = value
+            Invalidate()
+        End Set
+    End Property
+
+    ''' <summary>สีตัวอักษรของแบบเข้ม (Strong) — Empty = ขาว · ตั้งจากโค้ดเท่านั้น</summary>
+    <Browsable(False), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
+    Public Property StrongTextColor As Color
+        Get
+            Return _strongText
+        End Get
+        Set(value As Color)
+            _strongText = value
             Invalidate()
         End Set
     End Property
@@ -63,6 +92,12 @@ Public Class InfoBanner
         Gfx.HighQuality(g)
         Dim back As Color, fore As Color, accent As Color
         Theme.GetLevelColors(_level, back, fore, accent)
+        If _strong Then
+            ' พื้นเข้ม (slate-800) ตัวอักษรขาว ไอคอน/ขอบใช้สีอ่อนของระดับ — อัตราส่วนความต่างสีเกิน 12:1
+            back = Color.FromArgb(30, 41, 59)
+            fore = If(_strongText = Color.Empty, Color.White, _strongText)
+            accent = If(_level = AlertLevel.Warning, Color.FromArgb(251, 191, 36), Theme.Blend(accent, Color.White, 0.35))
+        End If
         Dim r As New RectangleF(0.5F, 0.5F, Width - 1.5F, Height - 1.5F)
         Dim radius = Theme.ScaleF(Me, 10)
         Gfx.FillRounded(g, r, radius, back)

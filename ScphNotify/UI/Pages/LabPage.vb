@@ -294,6 +294,10 @@ Public Class LabPage
             Else
                 ShowInfo($"พบ {_rows.Count} ครั้ง  ·  {PeriodText()}", False)
             End If
+            ' LAB Gateway ต่อไม่ได้ — ผลแสดงครบ แต่ไม่มีธงค่าผิดปกติ (ตั้งค่าที่ Ctrl+F6 › LAB Gateway…)
+            If Not repo.IsDemo AndAlso _rows.Count > 0 AndAlso MySqlHosRepository.LastGatewayProblem <> "" Then
+                lblResultInfo.Text &= "  ·  ไม่มีธงค่าผิดปกติ: ต่อ LAB Gateway ไม่ได้"
+            End If
         Catch ex As Exception
             If id <> _requestId Then Return
             ShowInfo("โหลดผล LAB ไม่สำเร็จ", True)

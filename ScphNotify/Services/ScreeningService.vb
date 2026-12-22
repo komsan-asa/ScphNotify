@@ -15,7 +15,10 @@ Public NotInheritable Class ScreeningService
     Public Shared Event Updated As EventHandler(Of ScreeningUpdatedEventArgs)
 
     Public Shared Function GetAsync(snap As PatientSnapshot, Optional force As Boolean = False) As Task(Of YearScreening)
-        Dim key = $"{snap.Hn}|{snap.LoadedAt.Ticks}"
+        ' รวมเรื่องที่เปิดไว้ในหน้าตั้งค่าไว้ในกุญแจด้วย — เปลี่ยนการตั้งค่าแล้วตรวจใหม่เอง
+        Dim prefs = AppSession.Display
+        Dim sig = String.Concat(DisplayPreferences.AlertKeys.Select(Function(k) If(prefs Is Nothing OrElse prefs.AlertEnabled(k), "1", "0")))
+        Dim key = $"{snap.Hn}|{snap.LoadedAt.Ticks}|{sig}"
         If Not force AndAlso key = _key AndAlso _task IsNot Nothing AndAlso Not _task.IsFaulted AndAlso Not _task.IsCanceled Then Return _task
         _key = key
         _task = LoadAsync(snap.Hn)
@@ -30,10 +33,17 @@ Public NotInheritable Class ScreeningService
         Catch
             user = ""
         End Try
-        Dim result = Await repo.GetYearScreeningAsync(hn, user)
+        Dim prefs = AppSession.Display
+        Dim result = Await repo.GetYearScreeningAsync(hn, user, Function(key) prefs Is Nothing OrElse prefs.AlertEnabled(key))
         RaiseEvent Updated(Nothing, New ScreeningUpdatedEventArgs(hn, result))
         Return result
     End Function
+
+    ''' <summary>ล้างผลที่จำไว้ — ใช้เมื่อเปลี่ยนการตั้งค่าการแจ้งเตือน ครั้งถัดไปตรวจใหม่ตามเรื่องที่เปิดไว้</summary>
+    Public Shared Sub Invalidate()
+        _key = ""
+        _task = Nothing
+    End Sub
 
     ''' <summary>จำนวนเรื่องที่ต้องทำ / มีข้อความแจ้ง</summary>
     Public Shared Function PendingCount(r As YearScreening) As Integer

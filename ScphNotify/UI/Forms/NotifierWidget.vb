@@ -82,6 +82,11 @@ Public Class NotifierWidget
         Icon = AppSession.AppIcon
         ' ผู้ใช้ขอ (18 ธ.ค. 2569): แถบสถานะลอยอยู่บนสุดของทุกโปรแกรม (เปลี่ยนจาก 10 ต.ค. 2569 ที่ให้หน้าต่างอื่นทับได้)
         TopMost = True
+        ' ตั้งครั้งเดียวไม่พอ (21 ธ.ค. 2569): โปรแกรมอื่นที่ TopMost ทีหลัง / Windows ลดระดับ แถบจะจมลงไป
+        ' จึงดึงกลับขึ้นบนสุดทุก 2 วินาที และทุกครั้งที่แถบเสียโฟกัส (ไม่แย่งโฟกัสจากโปรแกรมที่ใช้อยู่)
+        _keepTop = New System.Windows.Forms.Timer(components) With {.Interval = 2000}
+        AddHandler _keepTop.Tick, Sub() KeepOnTop()
+        _keepTop.Start()
 
         _marquee = New System.Windows.Forms.Timer(components) With {.Interval = 40}
         AddHandler _marquee.Tick, AddressOf MarqueeTick
@@ -141,6 +146,37 @@ Public Class NotifierWidget
     Protected Overrides Sub OnDpiChanged(e As DpiChangedEventArgs)
         MyBase.OnDpiChanged(e)
         LayoutBar()
+    End Sub
+
+    Private _keepTop As System.Windows.Forms.Timer
+
+    ''' <summary>ดึงแถบกลับขึ้นบนสุด — ข้ามตอนซ่อนอยู่ หรือเมนู ⋮ เปิดอยู่ (ไม่ให้แถบทับเมนูของตัวเอง)</summary>
+    Private Sub KeepOnTop()
+        If Not Visible OrElse IsDisposed OrElse Not IsHandleCreated Then Return
+        If _menu IsNot Nothing AndAlso _menu.Visible Then Return
+        ' มีกล่องโต้ตอบแบบ modal ของโปรแกรมเปิดอยู่ (เช่น เข้าสู่ระบบผู้ดูแล / ตั้งค่า / จับคู่รหัส)
+        ' → ลดแถบลงจากบนสุดชั่วคราว ไม่ให้บังกล่อง · กล่องปิดแล้วรอบถัดไป (≤ 2 วินาที หรือตอน Activate) กลับขึ้นบนสุดเอง
+        If NativeMethods.IsDisabledByModal(Handle) Then
+            If TopMost Then
+                TopMost = False
+                ' ลด TopMost แล้ว Windows วางแถบไว้บนสุดของหน้าต่างปกติ — ดึงกล่องที่เปิดอยู่กลับขึ้นหน้า
+                Dim dlg = Application.OpenForms.Cast(Of Form)().LastOrDefault(Function(f) f IsNot Me AndAlso f.Visible AndAlso f.Modal)
+                dlg?.Activate()
+            End If
+            Return
+        End If
+        If Not TopMost Then TopMost = True
+        NativeMethods.KeepTopMost(Handle)
+    End Sub
+
+    Protected Overrides Sub OnActivated(e As EventArgs)
+        MyBase.OnActivated(e)
+        KeepOnTop()
+    End Sub
+
+    Protected Overrides Sub OnDeactivate(e As EventArgs)
+        MyBase.OnDeactivate(e)
+        If IsHandleCreated Then BeginInvoke(New MethodInvoker(AddressOf KeepOnTop))
     End Sub
 
     Protected Overrides Sub OnVisibleChanged(e As EventArgs)
@@ -204,7 +240,9 @@ Public Class NotifierWidget
             Dim h = S(RowHeight)
             Dim gap = S(8)
             dotStatus.Size = New Size(S(10), S(10))
-            avatar.Size = New Size(S(32), S(32))
+            ' รูปคนกว้าง 32 + เผื่อ 7 ด้านบน/ขวาให้ตัวเลขแจ้งเตือนลอยที่มุมขวาบน (วงกลมยังอยู่ตำแหน่งเดิม)
+            avatar.BadgeOverflow = S(7)
+            avatar.Size = New Size(S(32) + S(7), S(32) + S(7))
             ring.Size = New Size(S(28), S(28))
             btnOpen.Size = New Size(S(28), S(28))
             btnMenu.Size = New Size(S(28), S(28))
@@ -213,8 +251,8 @@ Public Class NotifierWidget
             Dim x = S(10)
             dotStatus.Location = New Point(x, (h - dotStatus.Height) \ 2)
             x = dotStatus.Right + S(7)
-            avatar.Location = New Point(x, (h - avatar.Height) \ 2)
-            Dim textLeft = avatar.Right + gap
+            avatar.Location = New Point(x, (h - S(32)) \ 2 - S(7))
+            Dim textLeft = avatar.Right + gap - S(5)
 
             ' ฝั่งขวา: วงแหวน + ปุ่มสามปุ่ม กว้างคงที่ · ระยะขอบขวา = เท่ากับระยะขอบซ้าย เพื่อไม่ให้เหลือพื้นที่ว่างก่อนมุมโค้ง
             Dim cluster = gap + ring.Width + S(4) + btnOpen.Width + S(1) + btnMenu.Width + S(1) + btnClose.Width + S(8)
@@ -507,6 +545,8 @@ Public Class NotifierWidget
             AppConfig.Current.WidgetLeft = Left
             AppConfig.Current.WidgetTop = Top
             TrySaveConfig()
+        ElseIf e.Button = MouseButtons.Left AndAlso sender Is avatar AndAlso avatar.BadgeText <> "" Then
+            OpenScreeningPage()   ' คลิกรูปคนที่มีตัวเลขแจ้งเตือน = ไปหน้าการแจ้งเตือน
         ElseIf e.Button = MouseButtons.Left Then
             ShowMainWindow()   ' เดิม: คลิกที่ชื่อผู้ป่วยเพื่อเปิด frmMain
         End If
@@ -697,6 +737,7 @@ Public Class NotifierWidget
     End Sub
 
     Private Sub OnSettingsChanged(sender As Object, e As EventArgs)
+        _screeningHn = ""   ' การตั้งค่าการแจ้งเตือนอาจเปลี่ยน — ตรวจใหม่
         UpdatePatient(Monitor.Current)
     End Sub
 

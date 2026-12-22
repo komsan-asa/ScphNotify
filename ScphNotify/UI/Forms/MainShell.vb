@@ -305,7 +305,7 @@ Public Class MainShell
         page?.ShowLab(labName)
     End Sub
 
-    '──────────────── ตัวเลขบนเมนู "ที่ต้องคัดกรองในปี" ────────────────
+    '──────────────── ตัวเลขบนเมนู "การแจ้งเตือน" (เดิม "ที่ต้องคัดกรองในปี") ────────────────
 
     ''' <summary>ตรวจรายการที่ต้องคัดกรองของผู้ป่วยคนนี้ทันทีที่เปลี่ยนผู้ป่วย (ไม่ต้องรอเปิดหน้า) แล้วขึ้นตัวเลขบนเมนู</summary>
     Private Async Sub RefreshScreeningBadge(snap As PatientSnapshot)
@@ -331,7 +331,7 @@ Public Class MainShell
         navScreening.BadgeAlert = n > 0
         navScreening.BadgeText = If(n > 0, n.ToString(Globalization.CultureInfo.InvariantCulture), "")
         toolTip.SetToolTip(navScreening, If(n > 0,
-            $"ต้องคัดกรอง / ต้องตรวจ {n} รายการ: " & String.Join(", ", r.Checks.Where(Function(c) c.Status = ScreeningStatus.Due OrElse c.Status = ScreeningStatus.Notice).Select(Function(c) c.Title)),
+            $"แจ้งเตือน {n} รายการ: " & String.Join(", ", r.Checks.Where(Function(c) c.Status = ScreeningStatus.Due OrElse c.Status = ScreeningStatus.Notice).Select(Function(c) c.Title)),
             Nothing))
     End Sub
 
@@ -458,6 +458,7 @@ Public Class MainShell
     End Sub
 
     Private Sub OnSettingsChanged(sender As Object, e As EventArgs)
+        RefreshScreeningBadge(Monitor.Current)   ' การตั้งค่าการแจ้งเตือนอาจเปลี่ยน
         UpdateTitle()
         UpdateNavVisibility()
         UpdateModeBar()

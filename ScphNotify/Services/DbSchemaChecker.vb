@@ -91,7 +91,23 @@ Public NotInheritable Class DbSchemaChecker
 
         Select Case spec.Kind
             Case DbObjectKind.Schema
-                result.Status = If(schemas.Contains(key), DbCheckStatus.Ok, DbCheckStatus.Missing)
+                If key = "hosxp_gateway" AndAlso Not repo.IsDemo Then
+                    ' LAB Gateway ตั้งให้อยู่คนละเครื่อง / ชื่อฐานอื่น / ปิดได้ (Ctrl+F6 › LAB Gateway…) — ทดสอบตามค่าที่ตั้งจริง
+                    Dim g = If(AppConfig.Current.Gateway, New GatewaySettings())
+                    If g.IsOff() Then
+                        result.Status = DbCheckStatus.Ok
+                        result.Detail = "ปิดไว้ — หน้าผล LAB ไม่แสดงธงค่าผิดปกติ"
+                    Else
+                        Dim problem = Await MySqlHosRepository.TestGatewayAsync(g, AppConfig.Current.Database).ConfigureAwait(True)
+                        result.Status = If(problem = "", DbCheckStatus.Ok, DbCheckStatus.Missing)
+                        result.Detail = If(g.IsSeparate(),
+                                           $"แยกเครื่อง {g.Connection.Server}:{g.Connection.Port} / {g.Connection.Database}",
+                                           "เครื่องเดียวกับ hos (ฐาน " & g.SafeSchemaName() & ")") &
+                                        If(problem = "", "", " — " & problem)
+                    End If
+                Else
+                    result.Status = If(schemas.Contains(key), DbCheckStatus.Ok, DbCheckStatus.Missing)
+                End If
 
             Case DbObjectKind.Routine
                 result.Status = If(routines.Contains(key), DbCheckStatus.Ok, DbCheckStatus.Missing)

@@ -5,7 +5,7 @@
 ''' SQL ทุกคำสั่งย้ายมาจาก classNcdClinic / classOvst / classPatient / classLab / classLogin / classOccupational
 ''' ของโปรแกรมเดิม — เปลี่ยนจากการต่อ string เป็น parameter (@hn ...) เพื่อป้องกัน SQL Injection
 ''' </summary>
-Public Class MySqlHosRepository
+Partial Public Class MySqlHosRepository
     Implements IHosRepository
 
     Private ReadOnly _settings As DatabaseSettings
@@ -257,13 +257,12 @@ Public Class MySqlHosRepository
 
     ' classNcdClinic.getDataEfgrByHn
     Public Function GetEgfrBelow60Async(hn As String) As Task(Of List(Of String)) Implements IHosRepository.GetEgfrBelow60Async
-        Const sql As String =
+        Dim sql =
             "SELECT CONCAT(lo.lab_order_result, ' (', ThaiDateShort(lh.report_date), ')') AS eGFR
                FROM lab_order lo
                LEFT OUTER JOIN lab_head lh ON lh.lab_order_number = lo.lab_order_number
                LEFT OUTER JOIN lab_items li ON li.lab_items_code = lo.lab_items_code
-              WHERE li.lab_items_name IN ('eGFR')
-                AND li.lab_items_name IS NOT NULL
+              WHERE " & CodeCond(MappingCatalog.LabEgfr, "lo.lab_items_code", "li.lab_items_name IN ('eGFR') AND li.lab_items_name IS NOT NULL") & "
                 AND lh.hn = @hn
                 AND lo.lab_order_result < 60
                 AND lh.report_date BETWEEN DATE(DATE_SUB(NOW(), INTERVAL 1 YEAR)) AND DATE(NOW())
@@ -274,13 +273,12 @@ Public Class MySqlHosRepository
 
     ' classNcdClinic.getDataFerritinByHn
     Public Function GetFerritinAsync(hn As String) As Task(Of List(Of String)) Implements IHosRepository.GetFerritinAsync
-        Const sql As String =
+        Dim sql =
             "SELECT CONCAT(lo.lab_order_result, ' (', ThaiDateShort(lh.report_date), ')') AS ferritin
                FROM lab_order lo
                LEFT OUTER JOIN lab_head lh ON lh.lab_order_number = lo.lab_order_number
                LEFT OUTER JOIN lab_items li ON li.lab_items_code = lo.lab_items_code
-              WHERE UPPER(li.lab_items_name) LIKE UPPER('%Ferritin%')
-                AND li.lab_items_name IS NOT NULL
+              WHERE " & CodeCond(MappingCatalog.LabFerritin, "lo.lab_items_code", "UPPER(li.lab_items_name) LIKE UPPER('%Ferritin%') AND li.lab_items_name IS NOT NULL") & "
                 AND lh.hn = @hn
               ORDER BY report_date DESC, report_time DESC
               LIMIT 3"
@@ -294,25 +292,25 @@ Public Class MySqlHosRepository
 
     ' classNcdClinic.getDataChkHdCaseByHn
     Public Async Function GetCaseHdAsync(hn As String) As Task(Of String) Implements IHosRepository.GetCaseHdAsync
-        Const sql As String =
+        Dim sql =
             "SELECT IF((SELECT COUNT(i1.vstdate)
                           FROM opitemrece i1
                           LEFT OUTER JOIN nondrugitems n ON n.icode = i1.icode
-                         WHERE n.`name` LIKE '%Hemodialysis%'
+                         WHERE " & CodeCond(MappingCatalog.NonDrugHd, "i1.icode", "n.`name` LIKE '%Hemodialysis%'") & "
                            AND i1.hn = @hn) >= 1, 'Case HD',
                     IF((SELECT COUNT(i2.vstdate)
                           FROM opitemrece i2
                           LEFT OUTER JOIN nondrugitems n ON n.icode = i2.icode
-                         WHERE n.`name` LIKE '%CAPD%'
+                         WHERE " & CodeCond(MappingCatalog.NonDrugCapd, "i2.icode", "n.`name` LIKE '%CAPD%'") & "
                            AND i2.hn = @hn) >= 1, 'Case CAPD', ' ')) AS case_hd"
         Return (Await FirstStringAsync(sql, "case_hd", P("@hn", hn)).ConfigureAwait(False)).Trim()
     End Function
 
     ' classNcdClinic.getDataChkDmDxGreenByHn
     Public Async Function HasDmDiagnosisAsync(hn As String) As Task(Of Boolean) Implements IHosRepository.HasDmDiagnosisAsync
-        Const sql As String =
+        Dim sql =
             "SELECT 1 AS dm_dx FROM `ovstdiag`
-              WHERE hn = @hn AND icd10 REGEXP '^(E1[1234][123456789])'
+              WHERE hn = @hn AND icd10 REGEXP '" & IcdPattern(MappingCatalog.IcdDm, "^(E1[1234][123456789])") & "'
                 AND vstdate BETWEEN DATE(DATE_SUB(NOW(), INTERVAL 1 YEAR)) AND DATE(NOW())
               ORDER BY vstdate DESC
               LIMIT 1"
@@ -321,9 +319,9 @@ Public Class MySqlHosRepository
 
     ' classNcdClinic.getDataChkHtDxGreenByHn
     Public Async Function HasHtDiagnosisAsync(hn As String) As Task(Of Boolean) Implements IHosRepository.HasHtDiagnosisAsync
-        Const sql As String =
+        Dim sql =
             "SELECT 1 AS ht_dx FROM `ovstdiag`
-              WHERE hn = @hn AND icd10 LIKE 'I10%'
+              WHERE hn = @hn AND icd10 REGEXP '" & IcdPattern(MappingCatalog.IcdHt, "^I10") & "'
                 AND vstdate BETWEEN DATE(DATE_SUB(NOW(), INTERVAL 1 YEAR)) AND DATE(NOW())
               ORDER BY vstdate DESC
               LIMIT 1"
@@ -355,7 +353,7 @@ Public Class MySqlHosRepository
                          LEFT OUTER JOIN lab_items li ON li.lab_items_code = lo.lab_items_code
                          LEFT OUTER JOIN patient pt ON pt.hn = lh.hn
                         WHERE 1
-                          AND li.lab_items_name LIKE '%HbA1C%'
+                          AND " & CodeCond(MappingCatalog.LabHbA1c, "lo.lab_items_code", "li.lab_items_name LIKE '%HbA1C%'") & "
                           AND lo.lab_order_result < 7
                           AND (lo.lab_order_result < 8 AND TIMESTAMPDIFF(YEAR, pt.birthday, NOW()) >= 75)
                           AND (lo.lab_order_result < 8 AND lh.hn IN (
@@ -365,7 +363,7 @@ Public Class MySqlHosRepository
                                    AND vstdate BETWEEN DATE(DATE_SUB(NOW(), INTERVAL 1 YEAR)) AND DATE(NOW())))
                           AND lh.hn IN (SELECT hn FROM `ovstdiag` WHERE 1
                                            AND hn = @hn
-                                           AND icd10 REGEXP '^(E1[1234][123456789])'
+                                           AND icd10 REGEXP '" & IcdPattern(MappingCatalog.IcdDm, "^(E1[1234][123456789])") & "'
                                            AND vstdate BETWEEN DATE(DATE_SUB(NOW(), INTERVAL 1 YEAR)) AND DATE(NOW())
                                          GROUP BY hn)
                         LIMIT 1"
@@ -375,8 +373,7 @@ Public Class MySqlHosRepository
                          FROM lab_order lo
                          LEFT OUTER JOIN lab_head lh ON lh.lab_order_number = lo.lab_order_number
                          LEFT OUTER JOIN lab_items li ON li.lab_items_code = lo.lab_items_code
-                        WHERE li.lab_items_name IN ('eGFR')
-                          AND li.lab_items_name IS NOT NULL
+                        WHERE " & CodeCond(MappingCatalog.LabEgfr, "lo.lab_items_code", "li.lab_items_name IN ('eGFR') AND li.lab_items_name IS NOT NULL") & "
                           AND lh.hn = @hn
                         ORDER BY report_date DESC, report_time DESC
                         LIMIT 1"
@@ -396,7 +393,7 @@ Public Class MySqlHosRepository
                          LEFT OUTER JOIN drugitems d ON d.icode = i.icode
                         WHERE 1
                           AND i.hn = @hn
-                          AND d.icode IN (SELECT icode FROM drugitems
+                          AND " & If(Map.IsMapped(MappingCatalog.DrugQualify04), CodeCond(MappingCatalog.DrugQualify04, "i.icode", ""), "d.icode IN (SELECT icode FROM drugitems
                                            WHERE UPPER(name) LIKE UPPER('%TELMISARTAN%')
                                               OR UPPER(name) LIKE UPPER('%Manidipine%')
                                               OR UPPER(name) LIKE UPPER('%ATORVASTATIN%')
@@ -407,7 +404,7 @@ Public Class MySqlHosRepository
                                               OR UPPER(name) LIKE UPPER('%HUMULIN-70/30 100%')
                                               OR UPPER(name) LIKE UPPER('%HUMULIN-N 100%')
                                               OR UPPER(name) LIKE UPPER('%INSULIN GARGINE%')
-                                              OR UPPER(name) LIKE UPPER('%dapagliflozin%'))
+                                              OR UPPER(name) LIKE UPPER('%dapagliflozin%'))") & "
                           AND vstdate BETWEEN DATE(DATE_SUB(NOW(), INTERVAL 1 YEAR)) AND DATE(NOW())"
                 nullValue = "not_in_dm_qualify_04" : noRowValue = "not_in_dm_qualify_04"
             Case 5  ' classNcdClinic.getDataChkDmQualify05ByHn
@@ -568,36 +565,7 @@ Public Class MySqlHosRepository
             }, P("@hn", hn))
     End Function
 
-    ' classLab.getDataLabByHnByLabName
-    Public Function GetLabResultsAsync(hn As String, yearFrom As Integer, yearTo As Integer, labName As String) As Task(Of List(Of LabResultRow)) Implements IHosRepository.GetLabResultsAsync
-        Const sql As String =
-            "SELECT lh.lab_order_number, lh.report_date, lo.lab_items_name_ref, lo.lab_order_result, lo.lab_items_normal_value_ref,
-                    (SELECT s.lab_result_status_code
-                       FROM hosxp_gateway.lab_order lo2
-                       LEFT OUTER JOIN hosxp_gateway.lab_result_status s ON s.lab_result_status_id = lo2.lab_result_status
-                      WHERE 1
-                        AND lo2.lab_order_number = lo.lab_order_number
-                        AND lo2.lab_items_code = lo.lab_items_code LIMIT 1) AS flag,
-                    (SELECT lab_items_sub_group_name FROM `lab_items_sub_group`
-                      WHERE lab_items_sub_group_code = lo.lab_items_sub_group_code LIMIT 1) AS sub_group_name
-               FROM lab_order lo
-               LEFT OUTER JOIN lab_head lh ON lh.lab_order_number = lo.lab_order_number
-              WHERE 1
-                AND lh.hn = @hn
-                AND YEAR(receive_date) + 543 BETWEEN @y1 AND @y2
-                AND UPPER(lo.lab_items_name_ref) = UPPER(@lab)
-              ORDER BY lo.lab_order_number DESC"
-        Return QueryAsync(sql,
-            Function(r) New LabResultRow With {
-                .OrderNumber = StrOf(r, "lab_order_number"),
-                .ReportDate = DateOf(r, "report_date"),
-                .ItemName = StrOf(r, "lab_items_name_ref"),
-                .Result = StrOf(r, "lab_order_result"),
-                .NormalValue = StrOf(r, "lab_items_normal_value_ref"),
-                .Flag = StrOf(r, "flag"),
-                .SubGroup = StrOf(r, "sub_group_name")
-            }, P("@hn", hn), P("@y1", yearFrom), P("@y2", yearTo), P("@lab", labName))
-    End Function
+    ' classLab.getDataLabByHnByLabName → ย้ายไป MySqlHosRepository.Gateway.vb (ธงจาก LAB Gateway ต่อแยกเครื่องได้)
 
     ' classLab.getDataChartLabByHnByLabName
     Public Function GetLabChartAsync(hn As String, yearFrom As Integer, yearTo As Integer, labName As String) As Task(Of List(Of LabPoint)) Implements IHosRepository.GetLabChartAsync
@@ -727,16 +695,17 @@ Public Class MySqlHosRepository
                                                    hdKeywords As IList(Of String), pdKeywords As IList(Of String)) _
                                                    As Task(Of List(Of DialysisSession)) Implements IHosRepository.GetDialysisSessionsAsync
         Dim ps As New List(Of MySqlParameter) From {P("@hn", hn), P("@from", fromDate.Date)}
-        Dim hd = LikeAnyFilter("n.`name`", hdKeywords, "hd", ps)
-        Dim pd = LikeAnyFilter("n.`name`", pdKeywords, "pd", ps)
+        ' จับคู่รหัสค่าบริการไว้ (หน้า "จับคู่รหัส") = ใช้รหัสแทนคำค้นในชื่อ
+        Dim hd = If(Map.IsMapped(MappingCatalog.NonDrugHd), CodeCond(MappingCatalog.NonDrugHd, "i.icode", ""), LikeAnyFilter("n.`name`", hdKeywords, "hd", ps))
+        Dim pd = If(Map.IsMapped(MappingCatalog.NonDrugCapd), CodeCond(MappingCatalog.NonDrugCapd, "i.icode", ""), LikeAnyFilter("n.`name`", pdKeywords, "pd", ps))
         Dim both = String.Join(" OR ", {hd, pd}.Where(Function(s) s <> ""))
         If both = "" Then Return New List(Of DialysisSession)
 
-        Dim sql = "SELECT i.vstdate AS d, n.`name` AS item_name
+        Dim sql = "SELECT i.vstdate AS d, i.icode, n.`name` AS item_name
                      FROM opitemrece i
                      INNER JOIN nondrugitems n ON n.icode = i.icode
                     WHERE i.hn = @hn AND i.vstdate >= @from AND (" & both & ")
-                    GROUP BY i.vstdate, n.`name`
+                    GROUP BY i.vstdate, i.icode, n.`name`
                     ORDER BY i.vstdate DESC
                     LIMIT 500"
 
@@ -745,10 +714,19 @@ Public Class MySqlHosRepository
         Dim rows = Await QueryAsync(Of DialysisSession)(sql,
             Function(r)
                 Dim name = StrOf(r, "item_name")
+                Dim icode = StrOf(r, "icode")
+                Dim modality As DialysisModality
+                If Map.Contains(MappingCatalog.NonDrugCapd, icode) Then
+                    modality = DialysisModality.Pd
+                ElseIf Map.Contains(MappingCatalog.NonDrugHd, icode) Then
+                    modality = DialysisModality.Hd
+                Else
+                    modality = ClassifyModality(name, hdList, pdList)
+                End If
                 Return New DialysisSession With {
                     .SessionDate = If(DateOf(r, "d"), Date.MinValue),
                     .ItemName = name,
-                    .Modality = ClassifyModality(name, hdList, pdList)}
+                    .Modality = modality}
             End Function, ps.ToArray()).ConfigureAwait(False)
         Return rows.Where(Function(s) s.SessionDate > Date.MinValue).ToList()
     End Function
@@ -926,6 +904,9 @@ Public Class MySqlHosRepository
 
     Public Async Function GetNcdLabsAsync(hn As String) As Task(Of NcdLabData) Implements IHosRepository.GetNcdLabsAsync
         Dim data As New NcdLabData()
+        ' LAB ที่จับคู่รหัสไว้ (หน้า "จับคู่รหัส") ดึงด้วยรหัสเพิ่มจากชื่อ — หน้าจอแยกรายการด้วยรหัสที่จับคู่
+        Dim mappedCodes = MappingCatalog.NcdLabKeys.SelectMany(Function(k) Map.Codes(k)).Distinct().ToArray()
+        Dim byCode = "lo.lab_items_code = '1808'" & If(mappedCodes.Length > 0, " OR lo.lab_items_code IN (" & CodeMap.SqlList(mappedCodes) & ")", "")
         ' ผลที่รายงานแล้ว 5 ปีย้อนหลัง เรียงแบบ HpiPatient: วันที่รายงาน > เวลารายงาน > เลขใบสั่ง (ใหม่สุดก่อน)
         data.Results = Await QueryAsync(
             "SELECT lo.lab_items_name_ref, lo.lab_items_code, lo.lab_order_result, lo.lab_items_normal_value_ref, lh.report_date
@@ -935,7 +916,7 @@ Public Class MySqlHosRepository
                 AND lh.report_date IS NOT NULL
                 AND lh.report_date >= CURDATE() - INTERVAL 5 YEAR
                 AND lo.lab_order_result IS NOT NULL AND lo.lab_order_result <> ''
-                AND (lo.lab_items_code = '1808' OR lo.lab_items_name_ref REGEXP @re)
+                AND (" & byCode & " OR lo.lab_items_name_ref REGEXP @re)
               ORDER BY lh.report_date DESC, lh.report_time DESC, lh.lab_order_number DESC
               LIMIT 1500",
             Function(r) New NcdLabResult With {
@@ -967,21 +948,25 @@ Public Class MySqlHosRepository
     ' แต่ละเรื่องตรวจแยกกัน — ฐานข้อมูลไหนไม่มีฟังก์ชันใด เรื่องนั้นขึ้น "ตรวจไม่ได้" เรื่องอื่นยังแสดงตามปกติ
     ' ต่างจากสคริปต์เดิม: ไม่กรองตามแผนกที่ล็อกอิน (หน้านี้เปิดดูเองจึงแสดงทุกเรื่อง)
 
-    Public Async Function GetYearScreeningAsync(hn As String, hosUser As String) As Task(Of YearScreening) Implements IHosRepository.GetYearScreeningAsync
+    Public Async Function GetYearScreeningAsync(hn As String, hosUser As String, enabled As Func(Of String, Boolean)) As Task(Of YearScreening) Implements IHosRepository.GetYearScreeningAsync
         Dim result As New YearScreening()
         ' ปีงบจากฐานข้อมูล ถามพร้อมกับเรื่องอื่น — ไม่ได้ / ช้า = คำนวณเอง
         Dim fyTask = TryQueryFirstAsync("SELECT YearBudgetString(CURDATE()) AS y", Function(r) StrOf(r, "y"))
 
         ' ตรวจทุกเรื่องพร้อมกัน (เดิมทีละเรื่อง ~30 คำสั่งต่อกัน) และแต่ละเรื่องรอไม่เกิน ScreeningTimeoutSeconds
         ' เรื่องที่ช้าเกินขึ้น "ตรวจไม่ได้ — ฐานข้อมูลตอบช้า" เรื่องอื่นแสดงตามปกติ ไม่ต้องรอกันทั้งหน้า
-        Dim checks = Await Task.WhenAll(
-            TimedCheckAsync("dmht", "คลินิกเบาหวาน / ความดัน — ตรวจประจำปี", Function() CheckDmHtAsync(hn)),
-            TimedCheckAsync("cxr", "คัดกรอง Chest X-Ray", Function() CheckChestXrayAsync(hn)),
-            TimedCheckAsync("hbv", "ไวรัสตับอักเสบบี (HBV) — ตรวจ HBsAg", Function() CheckHbvAsync(hn)),
-            TimedCheckAsync("hcv", "ไวรัสตับอักเสบซี (HCV) — ตรวจ Anti-HCV", Function() CheckHcvAsync(hn)),
-            TimedCheckAsync("clozapine", "ยา Clozapine — ตรวจ CBC ในรอบปี", Function() CheckClozapineCbcAsync(hn)),
-            TimedCheckAsync("hbtyping", "Hb Typing", Function() CheckHbTypingAsync(hn)),
-            TimedCheckAsync("psych", "คลินิกจิตเวช — ประเมินการทำร้ายตนเอง", Function() CheckHurtYourselfAsync(hn, hosUser))).ConfigureAwait(False)
+        ' เรื่องที่ปิดไว้ในหน้าตั้งค่า (การแจ้งเตือน) ไม่ต้องตรวจเลย
+        Dim all As New List(Of Tuple(Of String, String, Func(Of Task(Of ScreeningCheck)))) From {
+            Tuple.Create("dmrem", "ส่งลงทะเบียน DM Remission", CType(Function() CheckDmRemissionAsync(hn), Func(Of Task(Of ScreeningCheck)))),
+            Tuple.Create("dmht", "คลินิกเบาหวาน / ความดัน — ตรวจประจำปี", CType(Function() CheckDmHtAsync(hn), Func(Of Task(Of ScreeningCheck)))),
+            Tuple.Create("cxr", "คัดกรอง Chest X-Ray", CType(Function() CheckChestXrayAsync(hn), Func(Of Task(Of ScreeningCheck)))),
+            Tuple.Create("hbv", "ไวรัสตับอักเสบบี (HBV) — ตรวจ HBsAg", CType(Function() CheckHbvAsync(hn), Func(Of Task(Of ScreeningCheck)))),
+            Tuple.Create("hcv", "ไวรัสตับอักเสบซี (HCV) — ตรวจ Anti-HCV", CType(Function() CheckHcvAsync(hn), Func(Of Task(Of ScreeningCheck)))),
+            Tuple.Create("clozapine", "ยา Clozapine — ตรวจ CBC ในรอบปี", CType(Function() CheckClozapineCbcAsync(hn), Func(Of Task(Of ScreeningCheck)))),
+            Tuple.Create("hbtyping", "Hb Typing", CType(Function() CheckHbTypingAsync(hn), Func(Of Task(Of ScreeningCheck)))),
+            Tuple.Create("psych", "คลินิกจิตเวช — ประเมินการทำร้ายตนเอง", CType(Function() CheckHurtYourselfAsync(hn, hosUser), Func(Of Task(Of ScreeningCheck))))}
+        Dim wanted = all.Where(Function(x) enabled Is Nothing OrElse enabled(x.Item1)).ToList()
+        Dim checks = Await Task.WhenAll(wanted.Select(Function(x) TimedCheckAsync(x.Item1, x.Item2, x.Item3))).ConfigureAwait(False)
         result.Checks.AddRange(checks)
 
         If fyTask.IsCompleted AndAlso fyTask.Result.Item1 IsNot Nothing Then result.FiscalYear = fyTask.Result.Item1.Trim()
@@ -1026,9 +1011,11 @@ Public Class MySqlHosRepository
     Private Async Function CheckDmHtAsync(hn As String) As Task(Of ScreeningCheck)
         Dim c As New ScreeningCheck With {
             .Key = "dmht", .Title = "คลินิกเบาหวาน / ความดัน — ตรวจประจำปี",
-            .Rule = "สมาชิกคลินิก 011, 012 · ตรวจตา ไต เท้า และ LAB ประจำปีงบ (HtDmCheckLabComplete)"}
+            .Rule = "สมาชิกคลินิก " & String.Join(", ", ClinicCodes(MappingCatalog.ClinicDm, "011", MappingCatalog.ClinicHt, "012")) &
+                    " · ตรวจตา ไต เท้า และ LAB ประจำปีงบ (HtDmCheckLabComplete)"}
         Try
-            Dim n = Await FirstStringAsync("SELECT COUNT(clinic) AS n FROM clinicmember WHERE clinic IN ('011', '012') AND hn = @hn",
+            Dim clinics = CodeMap.SqlList(ClinicCodes(MappingCatalog.ClinicDm, "011", MappingCatalog.ClinicHt, "012"))
+            Dim n = Await FirstStringAsync("SELECT COUNT(clinic) AS n FROM clinicmember WHERE clinic IN (" & clinics & ") AND hn = @hn",
                                            "n", P("@hn", hn)).ConfigureAwait(False)
             If n = "" OrElse n = "0" Then
                 c.Status = ScreeningStatus.NotRequired
@@ -1105,19 +1092,19 @@ Public Class MySqlHosRepository
                 dxText),
             Tuple.Create("2. ผู้ต้องขัง (สิทธิการรักษาวันนี้)",
                 "SELECT p.name FROM ovst o LEFT OUTER JOIN pttype p ON p.pttype = o.pttype
-                  WHERE o.vstdate = CURDATE() AND o.hn = @hn AND p.name LIKE @prison LIMIT 1",
+                  WHERE o.vstdate = CURDATE() AND o.hn = @hn AND " & PrisonerCond("o.pttype", "p.name") & " LIMIT 1",
                 CType(Function(r As IDataRecord) "สิทธิ " & StrOf(r, "name"), Func(Of IDataRecord, String))),
             Tuple.Create("3. ผู้ติดเชื้อ HIV (B20–B24)",
-                "SELECT icd10, vstdate FROM ovstdiag WHERE hn = @hn" & since2022 & " AND icd10 REGEXP 'B2[0-4]' ORDER BY vstdate DESC LIMIT 1",
+                "SELECT icd10, vstdate FROM ovstdiag WHERE hn = @hn" & since2022 & " AND icd10 REGEXP '" & IcdPattern(MappingCatalog.IcdHiv, "B2[0-4]") & "' ORDER BY vstdate DESC LIMIT 1",
                 dxText),
             Tuple.Create("4. ภูมิคุ้มกันบกพร่อง / โรคภูมิต้านตนเอง (R75, D8x, M32, M34, M05, M06)",
-                "SELECT icd10, vstdate FROM ovstdiag WHERE hn = @hn" & since2022 & " AND icd10 REGEXP 'R75|D8|M3[24]|M0[56]' ORDER BY vstdate DESC LIMIT 1",
+                "SELECT icd10, vstdate FROM ovstdiag WHERE hn = @hn" & since2022 & " AND icd10 REGEXP '" & IcdPattern(MappingCatalog.IcdImmuno, "R75|D8|M3[24]|M0[56]") & "' ORDER BY vstdate DESC LIMIT 1",
                 dxText),
             Tuple.Create("5. อายุ 65 ปีขึ้นไป (มารับบริการวันนี้)",
                 "SELECT age_y FROM vn_stat WHERE hn = @hn AND age_y >= 65 AND vstdate = CURDATE() LIMIT 1",
                 CType(Function(r As IDataRecord) "อายุ " & StrOf(r, "age_y") & " ปี", Func(Of IDataRecord, String))),
             Tuple.Create("6. ใช้สารเสพติด / สุรา (F10–F19)",
-                "SELECT icd10, vstdate FROM ovstdiag WHERE hn = @hn" & since2022 & " AND icd10 REGEXP '^F1[0-9]' ORDER BY vstdate DESC LIMIT 1",
+                "SELECT icd10, vstdate FROM ovstdiag WHERE hn = @hn" & since2022 & " AND icd10 REGEXP '" & IcdPattern(MappingCatalog.IcdSubstance, "^F1[0-9]") & "' ORDER BY vstdate DESC LIMIT 1",
                 dxText),
             Tuple.Create("7. บุคลากรสาธารณสุข (มารับบริการวันนี้)",
                 "SELECT pt.hn FROM ovst o LEFT OUTER JOIN patient pt ON pt.hn = o.hn
@@ -1126,7 +1113,9 @@ Public Class MySqlHosRepository
                   LIMIT 1",
                 CType(Function(r As IDataRecord) "อยู่ในทะเบียนบุคลากร (hr_person)", Func(Of IDataRecord, String))),
             Tuple.Create("8. ผู้สัมผัสวัณโรค / มาตรวจคัดกรองวัณโรค (Z20.1, Z11.1, Z03.0)",
-                "SELECT icd10, vstdate FROM ovstdiag WHERE hn = @hn AND icd10 IN ('Z201', 'Z111', 'Z030') ORDER BY vstdate DESC LIMIT 1",
+                "SELECT icd10, vstdate FROM ovstdiag WHERE hn = @hn AND " &
+                If(Map.IsMapped(MappingCatalog.IcdTbContact), "icd10 REGEXP '" & IcdPattern(MappingCatalog.IcdTbContact, "") & "'", "icd10 IN ('Z201', 'Z111', 'Z030')") &
+                " ORDER BY vstdate DESC LIMIT 1",
                 dxText)}
 
         Dim hits As New List(Of String)
@@ -1239,7 +1228,12 @@ Public Class MySqlHosRepository
     ''' (รายการที่โรงพยาบาลยังไม่ได้ใส่รหัส) · ระบุช่วงวันที่ได้
     ''' </summary>
     Private Async Function FindLabsAsync(hn As String, pattern As String, codes As String(),
-                                         Optional fromDate As Date? = Nothing, Optional toDate As Date? = Nothing) As Task(Of List(Of LabPoint))
+                                         Optional fromDate As Date? = Nothing, Optional toDate As Date? = Nothing,
+                                         Optional mapKey As String = Nothing) As Task(Of List(Of LabPoint))
+        ' จับคู่รหัส LAB ไว้ (หน้า "จับคู่รหัส") = ใช้ lab_items_code ที่จับคู่อย่างเดียว
+        If mapKey IsNot Nothing AndAlso Map.IsMapped(mapKey) Then
+            Return Await FindLabsCoreAsync(hn, pattern, Nothing, fromDate, toDate, Map.Codes(mapKey)).ConfigureAwait(False)
+        End If
         If Not _noProvisLabcode AndAlso codes IsNot Nothing AndAlso codes.Length > 0 Then
             Try
                 Return Await FindLabsCoreAsync(hn, pattern, codes, fromDate, toDate).ConfigureAwait(False)
@@ -1250,11 +1244,14 @@ Public Class MySqlHosRepository
         Return Await FindLabsCoreAsync(hn, pattern, Nothing, fromDate, toDate).ConfigureAwait(False)
     End Function
 
-    Private Function FindLabsCoreAsync(hn As String, pattern As String, codes As String(), fromDate As Date?, toDate As Date?) As Task(Of List(Of LabPoint))
+    Private Function FindLabsCoreAsync(hn As String, pattern As String, codes As String(), fromDate As Date?, toDate As Date?,
+                                       Optional itemCodes As String() = Nothing) As Task(Of List(Of LabPoint))
         Dim ps As New List(Of MySqlParameter) From {P("@hn", hn), P("@re", pattern)}
         Dim match = "lo.lab_items_name_ref REGEXP @re"
         Dim joinSql = ""
-        If codes IsNot Nothing AndAlso codes.Length > 0 Then
+        If itemCodes IsNot Nothing AndAlso itemCodes.Length > 0 Then
+            match = "lo.lab_items_code IN (" & CodeMap.SqlList(itemCodes) & ")"
+        ElseIf codes IsNot Nothing AndAlso codes.Length > 0 Then
             joinSql = " LEFT OUTER JOIN lab_items li ON li.lab_items_code = lo.lab_items_code"
             Dim names As New List(Of String)
             For i = 0 To codes.Length - 1
@@ -1322,9 +1319,9 @@ Public Class MySqlHosRepository
     End Function
 
     ''' <summary>รวมการคัดกรองจาก LAB และรหัสคัดกรอง (ใหม่สุดก่อน)</summary>
-    Private Async Function ScreenEventsAsync(hn As String, labPattern As String, labCodes As String(), codes As String(), positiveCodes As String()) As Task(Of List(Of ScreenEvent))
+    Private Async Function ScreenEventsAsync(hn As String, labPattern As String, labCodes As String(), codes As String(), positiveCodes As String(), labMapKey As String) As Task(Of List(Of ScreenEvent))
         Dim list As New List(Of ScreenEvent)
-        For Each l In Await FindLabsAsync(hn, labPattern, labCodes).ConfigureAwait(False)
+        For Each l In Await FindLabsAsync(hn, labPattern, labCodes, mapKey:=labMapKey).ConfigureAwait(False)
             If Not l.ReportDate.HasValue Then Continue For
             list.Add(New ScreenEvent With {.Date = l.ReportDate.Value.Date, .Text = LabLine(l), .Positive = IsPositiveResult(l.ResultText)})
         Next
@@ -1338,10 +1335,10 @@ Public Class MySqlHosRepository
     End Function
 
     ''' <summary>คัดกรองเป็นบวกแล้ว → ตรวจยืนยันหรือยัง · คืนข้อความเตือน หรือ "" ถ้าไม่ต้องเตือน</summary>
-    Private Async Function PositiveFollowUpAsync(hn As String, events As List(Of ScreenEvent), confirmPattern As String, confirmCodes As String(), confirmName As String) As Task(Of String)
+    Private Async Function PositiveFollowUpAsync(hn As String, events As List(Of ScreenEvent), confirmPattern As String, confirmCodes As String(), confirmName As String, confirmMapKey As String) As Task(Of String)
         Dim pos = events.FirstOrDefault(Function(e) e.Positive)
         If pos Is Nothing Then Return ""
-        Dim confirm = (Await FindLabsAsync(hn, confirmPattern, confirmCodes).ConfigureAwait(False)).
+        Dim confirm = (Await FindLabsAsync(hn, confirmPattern, confirmCodes, mapKey:=confirmMapKey).ConfigureAwait(False)).
                       FirstOrDefault(Function(l) l.ReportDate.HasValue AndAlso l.ReportDate.Value.Date >= pos.Date)
         If confirm IsNot Nothing Then Return ""
         Return $"ผลคัดกรองเป็นบวก ({pos.Text}) ยังไม่มีการตรวจยืนยัน — ส่งพบแพทย์ / ตรวจ {confirmName}"
@@ -1353,15 +1350,15 @@ Public Class MySqlHosRepository
             .Key = "hbv", .Title = "ไวรัสตับอักเสบบี (HBV) — ตรวจ HBsAg",
             .Rule = "เกิดก่อนปี พ.ศ. 2535 ตรวจ HBsAg 1 ครั้งตลอดชีวิต · นับ LAB HBsAg (0746299) และรหัสคัดกรอง 1B0100 / 1B0101"}
         Try
-            Dim chronic = Await FindDiagAsync(hn, HbvChronicPattern).ConfigureAwait(False)
+            Dim chronic = Await FindDiagAsync(hn, IcdPattern(MappingCatalog.IcdHbvChronic, HbvChronicPattern)).ConfigureAwait(False)
             If chronic.Count > 0 Then
                 c.Status = ScreeningStatus.NotRequired
                 c.Detail = $"วินิจฉัยตับอักเสบบีเรื้อรังแล้ว ({chronic(0).LabName} {ThaiDate.MediumDate(chronic(0).ReportDate)}) — ไม่ต้องคัดกรอง ติดตามการรักษา"
                 Return c
             End If
             Dim bd = Await GetBirthdayAsync(hn).ConfigureAwait(False)
-            Dim events = Await ScreenEventsAsync(hn, HbsAgPattern, HbsAgCodes, HbvScreenCodes, HbvScreenPositive).ConfigureAwait(False)
-            Dim followUp = Await PositiveFollowUpAsync(hn, events, HbvConfirmPattern, HbvConfirmCodes, "HBV viral load").ConfigureAwait(False)
+            Dim events = Await ScreenEventsAsync(hn, HbsAgPattern, HbsAgCodes, HbvScreenCodes, HbvScreenPositive, MappingCatalog.LabHbsAg).ConfigureAwait(False)
+            Dim followUp = Await PositiveFollowUpAsync(hn, events, HbvConfirmPattern, HbvConfirmCodes, "HBV viral load", MappingCatalog.LabHbvConfirm).ConfigureAwait(False)
 
             If followUp <> "" Then
                 c.Status = ScreeningStatus.Notice
@@ -1394,7 +1391,7 @@ Public Class MySqlHosRepository
             .Key = "hcv", .Title = "ไวรัสตับอักเสบซี (HCV) — ตรวจ Anti-HCV",
             .Rule = "เกิดก่อนปี พ.ศ. 2535 ตรวจ 1 ครั้งตลอดชีวิต · กลุ่มเสี่ยงตรวจ 1 ครั้งต่อปี (ผู้ต้องขัง 3 ครั้งต่อปี) · นับ LAB Anti-HCV (0741699) และรหัส 1B0110 / 1B0111 · MSM ต้องซักประวัติเอง"}
         Try
-            Dim chronic = Await FindDiagAsync(hn, HcvChronicPattern).ConfigureAwait(False)
+            Dim chronic = Await FindDiagAsync(hn, IcdPattern(MappingCatalog.IcdHcvChronic, HcvChronicPattern)).ConfigureAwait(False)
             If chronic.Count > 0 Then
                 c.Status = ScreeningStatus.NotRequired
                 c.Detail = $"วินิจฉัยตับอักเสบซีเรื้อรังแล้ว ({chronic(0).LabName} {ThaiDate.MediumDate(chronic(0).ReportDate)}) — ไม่ต้องคัดกรอง ติดตามการรักษา"
@@ -1410,12 +1407,12 @@ Public Class MySqlHosRepository
             Dim isPrisoner = False
             Dim riskSql As New List(Of Tuple(Of String, String)) From {
                 Tuple.Create("ผู้ติดเชื้อเอชไอวี (PLHIV)",
-                    "SELECT icd10 AS v FROM ovstdiag WHERE hn = @hn AND icd10 REGEXP 'B2[0-4]' ORDER BY vstdate DESC LIMIT 1"),
+                    "SELECT icd10 AS v FROM ovstdiag WHERE hn = @hn AND icd10 REGEXP '" & IcdPattern(MappingCatalog.IcdHiv, "B2[0-4]") & "' ORDER BY vstdate DESC LIMIT 1"),
                 Tuple.Create("ผู้ใช้ยาเสพติด (PWID — ประมาณจาก F11–F19)",
-                    "SELECT icd10 AS v FROM ovstdiag WHERE hn = @hn AND vstdate >= '2022-01-01' AND icd10 REGEXP '^F1[1-9]' ORDER BY vstdate DESC LIMIT 1"),
+                    "SELECT icd10 AS v FROM ovstdiag WHERE hn = @hn AND vstdate >= '2022-01-01' AND icd10 REGEXP '" & IcdPattern(MappingCatalog.IcdSubstance, "^F1[1-9]") & "' ORDER BY vstdate DESC LIMIT 1"),
                 Tuple.Create("ผู้ต้องขัง (prisoner)",
                     "SELECT p.name AS v FROM ovst o LEFT OUTER JOIN pttype p ON p.pttype = o.pttype
-                      WHERE o.vstdate = CURDATE() AND o.hn = @hn AND p.name LIKE @prison LIMIT 1"),
+                      WHERE o.vstdate = CURDATE() AND o.hn = @hn AND " & PrisonerCond("o.pttype", "p.name") & " LIMIT 1"),
                 Tuple.Create("บุคลากรทางการแพทย์ (Health Personnel)",
                     "SELECT 'hr_person' AS v FROM patient pt
                       WHERE pt.hn = @hn
@@ -1435,11 +1432,11 @@ Public Class MySqlHosRepository
 
             Dim bd = Await GetBirthdayAsync(hn).ConfigureAwait(False)
             Dim lifetimeTarget = bd.HasValue AndAlso bd.Value < Born2535
-            Dim events = Await ScreenEventsAsync(hn, AntiHcvPattern, AntiHcvCodes, HcvScreenCodes, HcvScreenPositive).ConfigureAwait(False)
+            Dim events = Await ScreenEventsAsync(hn, AntiHcvPattern, AntiHcvCodes, HcvScreenCodes, HcvScreenPositive, MappingCatalog.LabAntiHcv).ConfigureAwait(False)
             ' LAB กับรหัสคัดกรองวันเดียวกัน นับเป็นครั้งเดียว
             Dim yearDates = events.Where(Function(e) e.Date >= fyStart AndAlso e.Date <= fyEnd).Select(Function(e) e.Date).Distinct().Count()
             Dim yearNeeded = If(isPrisoner, 3, 1)
-            Dim followUp = Await PositiveFollowUpAsync(hn, events, HcvConfirmPattern, HcvConfirmCodes, "HCV RNA / HCV viral load").ConfigureAwait(False)
+            Dim followUp = Await PositiveFollowUpAsync(hn, events, HcvConfirmPattern, HcvConfirmCodes, "HCV RNA / HCV viral load", MappingCatalog.LabHcvConfirm).ConfigureAwait(False)
 
             Dim dueReasons As New List(Of String)
             Dim doneReasons As New List(Of String)
@@ -1489,6 +1486,131 @@ Public Class MySqlHosRepository
         Return c
     End Function
 
+    '──────── DM Remission (เพิ่ม 21 ธ.ค. 2569) ────────
+    ' เคสเบาหวานที่ HbA1C < 6.5 และหยุดยาเบาหวานได้หมด → เขียน "ส่งลงทะเบียน DM Remission" ในใบนำทาง และนัด HbA1C อีก 3 เดือน
+    ' ครบ 3 เดือน HbA1C ยัง < 6.5 = ได้เงินเพิ่ม 4,000 บาท/เคส · ลงทะเบียนแล้วอยู่คลินิก 071 (NCDs Remission clinic)
+
+    Private Const DmClinic As String = "011"
+    Private Const RemissionClinic As String = "071"
+    Private Const RemissionHbA1c As Double = 6.5
+    ''' <summary>ไม่ได้รับยาเบาหวานย้อนหลังกี่เดือน จึงถือว่าหยุดยาได้หมด</summary>
+    Private Const RemissionOffDrugMonths As Integer = 3
+    ''' <summary>ยาเบาหวาน (generic_name / name ของ drugitems) — รวมอินซูลิน, DPP-4 (-gliptin), SGLT2 (-gliflozin), GLP-1 (-glutide)</summary>
+    Private Const DmDrugPattern As String =
+        "metformin|glucophage|glipizide|glibenclamide|gliclazide|glimepiride|pioglitazone|gliptin|gliflozin|acarbose|repaglinide|glutide|insulin|mixtard|actrapid|humulin|lantus|levemir|novorapid|novomix|toujeo|tresiba"
+
+    Private Async Function CheckDmRemissionAsync(hn As String) As Task(Of ScreeningCheck)
+        Dim c As New ScreeningCheck With {
+            .Key = "dmrem", .Title = "ส่งลงทะเบียน DM Remission",
+            .Rule = $"เบาหวาน HbA1C < {RemissionHbA1c:0.0} และหยุดยาเบาหวานได้หมด (ไม่ได้รับยา {RemissionOffDrugMonths} เดือน) · ครบ 3 เดือน HbA1C ยัง < {RemissionHbA1c:0.0} ได้เงินเพิ่ม 4,000 บาท/เคส"}
+        Try
+            Dim counts = Await QueryAsync(
+                "SELECT (SELECT COUNT(*) FROM clinicmember WHERE hn = @hn AND clinic IN (" & CodeListSql(MappingCatalog.ClinicDm, DmClinic) & ")) AS dm,
+                        (SELECT COUNT(*) FROM clinicmember WHERE hn = @hn AND clinic IN (" & CodeListSql(MappingCatalog.ClinicRemission, RemissionClinic) & ")) AS rem",
+                Function(r) Tuple.Create(If(IntOf(r, "dm"), 0), If(IntOf(r, "rem"), 0)),
+                P("@hn", hn)).ConfigureAwait(False)
+            Dim isDm = counts.Count > 0 AndAlso counts(0).Item1 > 0
+            Dim registered = counts.Count > 0 AndAlso counts(0).Item2 > 0
+            If Not isDm AndAlso Not registered Then
+                c.Status = ScreeningStatus.NotRequired
+                c.Detail = "ไม่ได้เป็นสมาชิกคลินิกเบาหวาน"
+                Return c
+            End If
+
+            Dim hba1c = (Await FindLabsAsync(hn, "HbA1C|Glyco", Nothing, mapKey:=MappingCatalog.LabHbA1c).ConfigureAwait(False)).
+                        Where(Function(p) p.ReportDate.HasValue AndAlso p.NumericValue.HasValue).ToList()
+            Dim drugs = Await QueryAsync(
+                "SELECT d.name AS drug, MAX(i.vstdate) AS last_date
+                   FROM opitemrece i
+                   INNER JOIN drugitems d ON d.icode = i.icode
+                  WHERE i.hn = @hn
+                    AND i.vstdate >= CURDATE() - INTERVAL " & RemissionOffDrugMonths.ToString(Globalization.CultureInfo.InvariantCulture) & " MONTH
+                    AND " & CodeCond(MappingCatalog.DrugDm, "i.icode", "(d.generic_name REGEXP @re OR d.name REGEXP @re)") & "
+                  GROUP BY d.name
+                  ORDER BY last_date DESC
+                  LIMIT 6",
+                Function(r) StrOf(r, "drug") & If(DateOf(r, "last_date").HasValue, " (" & ThaiDate.ShortDate(DateOf(r, "last_date").Value) & ")", ""),
+                P("@hn", hn), P("@re", DmDrugPattern)).ConfigureAwait(False)
+
+            If registered Then
+                Return Await RemissionFollowUpAsync(c, hn, hba1c, drugs).ConfigureAwait(False)
+            End If
+
+            If hba1c.Count = 0 Then
+                c.Status = ScreeningStatus.NotRequired
+                c.Detail = "ไม่มีผล HbA1C"
+                Return c
+            End If
+            Dim latest = hba1c(0)
+            Dim latestText = $"HbA1C ล่าสุด {latest.ResultText.Trim()} ({ThaiDate.MediumDate(latest.ReportDate)})"
+            If latest.NumericValue.Value >= RemissionHbA1c Then
+                c.Status = ScreeningStatus.NotRequired
+                c.Detail = $"{latestText} — ยังไม่เข้าเกณฑ์ (ต้อง < {RemissionHbA1c:0.0})"
+                Return c
+            End If
+            If drugs.Count > 0 Then
+                c.Status = ScreeningStatus.NotRequired
+                c.Detail = $"{latestText} < {RemissionHbA1c:0.0} แต่ยังได้รับยาเบาหวานใน {RemissionOffDrugMonths} เดือน — ยังไม่เข้าเกณฑ์"
+                c.Items.AddRange(drugs)
+                Return c
+            End If
+
+            c.Status = ScreeningStatus.Due
+            c.Detail = $"{latestText} < {RemissionHbA1c:0.0} และไม่ได้รับยาเบาหวานใน {RemissionOffDrugMonths} เดือน — เข้าเกณฑ์ DM Remission"
+            c.Items.Add("เขียน ""ส่งลงทะเบียน DM Remission"" ในใบนำทาง")
+            c.Items.Add($"นัดตรวจ HbA1C อีก 3 เดือน (ประมาณ {ThaiDate.MediumDate(Date.Today.AddMonths(3))})")
+            c.Items.Add($"ครบ 3 เดือน HbA1C ยัง < {RemissionHbA1c:0.0} ได้เงินเพิ่ม 4,000 บาท/เคส")
+        Catch ex As Exception
+            Return Unavailable(c, ex)
+        End Try
+        Return c
+    End Function
+
+    ''' <summary>ลงทะเบียนคลินิก 071 แล้ว — ติดตาม HbA1C ครบ 3 เดือนหลังลงทะเบียน</summary>
+    Private Async Function RemissionFollowUpAsync(c As ScreeningCheck, hn As String, hba1c As List(Of LabPoint), drugs As List(Of String)) As Task(Of ScreeningCheck)
+        Dim regDate As Date? = Nothing
+        Try
+            Dim rows = Await QueryAsync("SELECT MIN(regdate) AS regdate FROM clinicmember WHERE hn = @hn AND clinic IN (" & CodeListSql(MappingCatalog.ClinicRemission, RemissionClinic) & ")",
+                                        Function(r) DateOf(r, "regdate"), P("@hn", hn)).ConfigureAwait(False)
+            If rows.Count > 0 Then regDate = rows(0)
+        Catch
+            regDate = Nothing   ' ฐานที่ไม่มีคอลัมน์ regdate — บอกผล HbA1C ล่าสุดแทน
+        End Try
+
+        If drugs.Count > 0 Then c.Items.Add("กลับมาได้รับยาเบาหวาน: " & String.Join(", ", drugs))
+
+        If Not regDate.HasValue Then
+            c.Status = ScreeningStatus.Done
+            c.Detail = "ลงทะเบียน DM Remission แล้ว (คลินิก " & CodeMappingService.FirstCode(MappingCatalog.ClinicRemission, RemissionClinic) & ")" &
+                       If(hba1c.Count > 0, $" · HbA1C ล่าสุด {hba1c(0).ResultText.Trim()} ({ThaiDate.MediumDate(hba1c(0).ReportDate)})", "")
+            Return c
+        End If
+
+        Dim dueDate = regDate.Value.AddMonths(3)
+        ' ผลที่นับเป็น "ครบ 3 เดือน": ตรวจตั้งแต่ 2 สัปดาห์ก่อนวันครบกำหนด
+        Dim follow = hba1c.FirstOrDefault(Function(p) p.ReportDate.Value.Date >= dueDate.AddDays(-14))
+        Dim regText = $"ลงทะเบียน DM Remission เมื่อ {ThaiDate.MediumDate(regDate.Value)}"
+        If follow IsNot Nothing Then
+            Dim v = follow.NumericValue.Value
+            Dim res = $"HbA1C ครบ 3 เดือน {follow.ResultText.Trim()} ({ThaiDate.MediumDate(follow.ReportDate)})"
+            If v < RemissionHbA1c Then
+                c.Status = ScreeningStatus.Done
+                c.Detail = $"{regText} · {res} ยัง < {RemissionHbA1c:0.0} — เข้าเกณฑ์รับเงินเพิ่ม 4,000 บาท/เคส"
+            Else
+                c.Status = ScreeningStatus.Notice
+                c.Detail = $"{regText} · {res} ≥ {RemissionHbA1c:0.0} — ไม่เข้าเกณฑ์ DM Remission"
+            End If
+        ElseIf Date.Today >= dueDate.AddDays(-7) Then
+            c.Status = ScreeningStatus.Due
+            c.Detail = $"{regText} — ครบ 3 เดือน ({ThaiDate.MediumDate(dueDate)}) แล้ว ยังไม่มีผล HbA1C"
+            c.Items.Insert(0, "สั่งตรวจ HbA1C (ครบ 3 เดือน) — ยัง < " & RemissionHbA1c.ToString("0.0", Globalization.CultureInfo.InvariantCulture) & " ได้เงินเพิ่ม 4,000 บาท/เคส")
+        Else
+            c.Status = ScreeningStatus.Done
+            c.Detail = $"{regText} — นัดตรวจ HbA1C ครบ 3 เดือน ประมาณ {ThaiDate.MediumDate(dueDate)}"
+        End If
+        Return c
+    End Function
+
     ''' <summary>ผู้ป่วยจิตเวชที่ได้ยา Clozapine ในรอบ 1 ปี ต้องตรวจ CBC + PLT. Count ในรอบปี</summary>
     Private Async Function CheckClozapineCbcAsync(hn As String) As Task(Of ScreeningCheck)
         Dim c As New ScreeningCheck With {
@@ -1499,7 +1621,7 @@ Public Class MySqlHosRepository
                 "SELECT COUNT(*) AS n
                    FROM opitemrece i
                    LEFT OUTER JOIN drugitems d ON d.icode = i.icode
-                  WHERE UPPER(d.generic_name) = 'CLOZAPINE'
+                  WHERE " & CodeCond(MappingCatalog.DrugClozapine, "i.icode", "UPPER(d.generic_name) = 'CLOZAPINE'") & "
                     AND i.vstdate BETWEEN (NOW() - INTERVAL 1 YEAR) AND NOW()
                     AND i.hn = @hn", "n", P("@hn", hn)).ConfigureAwait(False)
             If n = "" OrElse n = "0" Then
@@ -1512,7 +1634,7 @@ Public Class MySqlHosRepository
                    FROM lab_head lh
                    LEFT OUTER JOIN lab_order lo ON lo.lab_order_number = lh.lab_order_number
                    LEFT OUTER JOIN lab_items_sub_group lisg ON lisg.lab_items_sub_group_code = lo.lab_items_sub_group_code
-                  WHERE lisg.lab_items_sub_group_name = 'CBC + PLT. Count'
+                  WHERE " & CodeCond(MappingCatalog.LabCbc, "lo.lab_items_code", "lisg.lab_items_sub_group_name = 'CBC + PLT. Count'") & "
                     AND lh.order_date BETWEEN (NOW() - INTERVAL 1 YEAR) AND NOW()
                     AND lh.hn = @hn",
                 Function(r) DateOf(r, "last_cbc"), P("@hn", hn)).ConfigureAwait(False)

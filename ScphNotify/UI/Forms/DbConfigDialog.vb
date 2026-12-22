@@ -13,9 +13,20 @@ Public Class DbConfigDialog
         End Using
     End Function
 
+    Private _btnGateway As ModernButton
+
     Protected Overrides Sub OnLoad(e As EventArgs)
         MyBase.OnLoad(e)
         Icon = AppSession.AppIcon
+        ' ปุ่ม LAB Gateway (เพิ่ม 22 ธ.ค. 2569) — ต่อท้ายปุ่มทดสอบ/ตรวจโครงสร้าง แล้วขยายหน้าต่างให้พอ
+        _btnGateway = New ModernButton With {
+            .Text = "LAB Gateway…", .Kind = ButtonVariant.Secondary, .IconKind = IconKind.Flask,
+            .AutoSize = True, .AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink,
+            .MinimumSize = New Size(0, btnSchema.Height), .Margin = btnSchema.Margin}
+        AddHandler _btnGateway.Click, Sub() GatewayConfigDialog.ShowConfig(Me, ReadForm())
+        flpTools.Controls.Add(_btnGateway)
+        Dim extra = _btnGateway.PreferredSize.Width + _btnGateway.Margin.Horizontal
+        ClientSize = New Size(ClientSize.Width + extra, ClientSize.Height)
         Dim db = AppConfig.Current.Database
         txtServer.Text = db.Server
         txtPort.Text = db.Port.ToString()

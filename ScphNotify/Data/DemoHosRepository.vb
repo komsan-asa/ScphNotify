@@ -367,6 +367,57 @@ Public Class DemoHosRepository
         Return Task.CompletedTask
     End Function
 
+    '── จับคู่รหัส (โหมดสาธิต: เก็บในหน่วยความจำ) ──
+
+    Private ReadOnly _mapping As New Dictionary(Of String, List(Of MapItem))(StringComparer.OrdinalIgnoreCase)
+
+    Public Function GetCodeMappingsAsync() As Task(Of CodeMap) Implements IHosRepository.GetCodeMappingsAsync
+        SyncLock _mapping
+            Dim copy = _mapping.ToDictionary(Function(kv) kv.Key, Function(kv) kv.Value.ToList(), StringComparer.OrdinalIgnoreCase)
+            Return Delay(New CodeMap(copy, True))
+        End SyncLock
+    End Function
+
+    Public Function SaveCodeMappingAsync(key As String, items As IList(Of MapItem), updatedBy As String) As Task Implements IHosRepository.SaveCodeMappingAsync
+        SyncLock _mapping
+            If items Is Nothing OrElse items.Count = 0 Then
+                _mapping.Remove(key)
+            Else
+                _mapping(key) = items.Select(Function(i) New MapItem With {.Code = i.Code, .Name = i.Name}).ToList()
+            End If
+        End SyncLock
+        Return Task.Delay(80)
+    End Function
+
+    Public Function SearchMapSourceAsync(group As MapGroup, search As String, maxRows As Integer) As Task(Of List(Of MapItem)) Implements IHosRepository.SearchMapSourceAsync
+        Dim src As String()
+        Select Case group
+            Case MapGroup.Lab
+                src = {"1808|Creatinine", "1809|eGFR", "1810|BUN", "1820|FBS", "1821|HbA1C", "1830|Cholesterol", "1831|Triglyceride",
+                       "1832|HDL-Cholesterol", "1833|LDL-Cholesterol", "1840|Potassium (K)", "1850|Urine Microalbumin", "1860|Ferritin",
+                       "2101|HBsAg", "2102|Anti-HCV", "2103|HBV viral load", "2104|HCV RNA", "2201|CBC"}
+            Case MapGroup.Drug
+                src = {"1460001|METFORMIN 500 MG TAB (Metformin)", "1460002|GLIPIZIDE 5 MG TAB (Glipizide)", "1460003|GLICLAZIDE 80 MG TAB",
+                       "1460010|HUMULIN-70/30 100 IU/ML", "1460020|DAPAGLIFLOZIN 10 MG", "1470001|CLOZAPINE 100 MG TAB (Clozapine)",
+                       "1480001|ATORVASTATIN 40 MG", "1480002|TELMISARTAN 40 MG"}
+            Case MapGroup.Clinic
+                src = {"011|คลินิกเบาหวาน", "012|คลินิกความดันโลหิตสูง", "071|NCDs Remission clinic", "020|คลินิกจิตเวช"}
+            Case MapGroup.NonDrug
+                src = {"3010001|ค่าบริการ Hemodialysis", "3010002|ค่าฟอกเลือดด้วยเครื่องไตเทียม", "3010010|ค่าบริการ CAPD"}
+            Case MapGroup.Icd10
+                src = {"E11|Type 2 diabetes mellitus", "E119|Type 2 DM without complications", "I10|Essential hypertension",
+                       "B20|HIV disease", "B180|Chronic viral hepatitis B with delta-agent", "B181|Chronic viral hepatitis B", "B182|Chronic viral hepatitis C"}
+            Case Else
+                src = {"34|ผู้ต้องขัง", "10|ข้าราชการ", "89|UC ในเขต"}
+        End Select
+        Dim q = If(search, "").Trim()
+        Dim list = src.Select(Function(s) s.Split("|"c)).
+            Select(Function(p) New MapItem With {.Code = p(0), .Name = p(1)}).
+            Where(Function(i) q = "" OrElse i.Code.StartsWith(q, StringComparison.OrdinalIgnoreCase) OrElse i.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0).
+            Take(Math.Max(1, maxRows)).ToList()
+        Return Delay(list)
+    End Function
+
     Public Function GetStorageValueAsync(computerName As String, section As String, key As String) As Task(Of String) Implements IHosRepository.GetStorageValueAsync
         Dim v As String = Nothing
         _storage.TryGetValue($"{section}|{key}", v)
@@ -410,9 +461,17 @@ Public Class DemoHosRepository
         Return Delay(d)
     End Function
 
-    Public Function GetYearScreeningAsync(hn As String, hosUser As String) As Task(Of YearScreening) Implements IHosRepository.GetYearScreeningAsync
+    Public Function GetYearScreeningAsync(hn As String, hosUser As String, enabled As Func(Of String, Boolean)) As Task(Of YearScreening) Implements IHosRepository.GetYearScreeningAsync
         Dim t = Date.Today
         Dim r As New YearScreening With {.FiscalYear = (If(t.Month >= 10, t.Year + 1, t.Year) + 543).ToString(Globalization.CultureInfo.InvariantCulture)}
+        r.Checks.Add(New ScreeningCheck With {
+            .Key = "dmrem", .Title = "ส่งลงทะเบียน DM Remission",
+            .Rule = "เบาหวาน HbA1C < 6.5 และหยุดยาเบาหวานได้หมด (ไม่ได้รับยา 3 เดือน) · ครบ 3 เดือน HbA1C ยัง < 6.5 ได้เงินเพิ่ม 4,000 บาท/เคส",
+            .Status = ScreeningStatus.Due,
+            .Detail = "HbA1C ล่าสุด 6.1 (3 ธ.ค. 2569) < 6.5 และไม่ได้รับยาเบาหวานใน 3 เดือน — เข้าเกณฑ์ DM Remission",
+            .Items = New List(Of String) From {"เขียน ""ส่งลงทะเบียน DM Remission"" ในใบนำทาง",
+                                               "นัดตรวจ HbA1C อีก 3 เดือน (ประมาณ " & ThaiDate.MediumDate(Date.Today.AddMonths(3)) & ")",
+                                               "ครบ 3 เดือน HbA1C ยัง < 6.5 ได้เงินเพิ่ม 4,000 บาท/เคส"}})
         r.Checks.Add(New ScreeningCheck With {
             .Key = "dmht", .Title = "คลินิกเบาหวาน / ความดัน — ตรวจประจำปี",
             .Rule = "สมาชิกคลินิก 011, 012 · ตรวจตา ไต เท้า และ LAB ประจำปีงบ (HtDmCheckLabComplete)",
@@ -441,6 +500,7 @@ Public Class DemoHosRepository
             .Key = "psych", .Title = "คลินิกจิตเวช — ประเมินการทำร้ายตนเอง",
             .Rule = "ข้อความแจ้งจากฟังก์ชัน PsychiatricClinicCheckHurtYourself ของ HOSxP",
             .Status = ScreeningStatus.NotRequired, .Detail = "ไม่มีข้อความแจ้ง"})
+        If enabled IsNot Nothing Then r.Checks = r.Checks.Where(Function(c) enabled(c.Key)).ToList()
         Return Delay(r)
     End Function
 

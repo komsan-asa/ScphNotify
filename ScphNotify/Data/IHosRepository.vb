@@ -82,10 +82,19 @@ Public Interface IHosRepository
 
     '── ที่ต้องคัดกรองในปี (ย้ายมาจาก SYS_VN_PRE_SCRIPT ของ HOSxP) ──
     ''' <summary>ตรวจทุกเรื่องที่ผู้ป่วยต้องทำในปีงบนี้ · hosUser = ผู้ใช้ HOSxP บนเครื่องนี้ (ใช้กับฟังก์ชันของคลินิกจิตเวช)</summary>
-    Function GetYearScreeningAsync(hn As String, hosUser As String) As Task(Of YearScreening)
+    ''' <param name="enabled">key ของเรื่องที่เปิดไว้ในหน้าตั้งค่า (dmrem, dmht, cxr, hbv, hcv, clozapine, hbtyping, psych) — Nothing = ทุกเรื่อง</param>
+    Function GetYearScreeningAsync(hn As String, hosUser As String, enabled As Func(Of String, Boolean)) As Task(Of YearScreening)
     Function SaveOccupationalScreeningAsync(vn As String, hn As String, injury As Boolean, moreSymptoms As Boolean, dustPm As Boolean, staff As String) As Task
     ''' <summary>ทะเบียนผลคัดกรองโรคจากการทำงาน (ช่วงวันที่ + คำค้น HN/VN/ชื่อ)</summary>
     Function GetOccupationalRegistryAsync(fromDate As Date, toDate As Date, search As String, maxRows As Integer) As Task(Of List(Of OccupationalRecord))
+
+    '── จับคู่รหัส (scph_notify_mapping) ──
+    ''' <summary>ค่าจับคู่ทั้งหมด — ยังไม่มีตาราง = CodeMap ว่างที่ TableExists = False (ไม่โยนข้อผิดพลาด)</summary>
+    Function GetCodeMappingsAsync() As Task(Of CodeMap)
+    ''' <summary>แทนที่รายการของหัวข้อ key ทั้งชุด (items ว่าง = กลับไปใช้ค่าเริ่มต้น)</summary>
+    Function SaveCodeMappingAsync(key As String, items As IList(Of MapItem), updatedBy As String) As Task
+    ''' <summary>ค้นรายการจากตารางต้นทางของ HOSxP (lab_items / drugitems / clinic / nondrugitems / icd101 / pttype) — คำค้นว่าง = รายการแรก ๆ</summary>
+    Function SearchMapSourceAsync(group As MapGroup, search As String, maxRows As Integer) As Task(Of List(Of MapItem))
 
     '── ตรวจโครงสร้างฐานข้อมูล ──
     ''' <summary>ชื่อตารางทั้งหมดในฐานข้อมูลที่เชื่อมต่ออยู่ (ตัวพิมพ์เล็ก)</summary>

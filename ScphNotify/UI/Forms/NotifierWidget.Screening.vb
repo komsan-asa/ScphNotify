@@ -1,6 +1,6 @@
 ''' <summary>
-''' แถบย่อ: เตือน "ที่ต้องคัดกรองในปี" (เพิ่ม 19 ธ.ค. 2569)
-''' - ป้ายแดง "คัดกรอง N" เป็นป้ายแรกบนแถบ — คลิกแล้วเปิดหน้าต่างหลักที่หน้า "ที่ต้องคัดกรองในปี"
+''' แถบย่อ: การแจ้งเตือน (เดิม "ที่ต้องคัดกรองในปี" เพิ่ม 19 ธ.ค. 2569 · เปลี่ยนชื่อ 21 ธ.ค. 2569)
+''' - ป้ายแดง "แจ้งเตือน N" เป็นป้ายแรกบนแถบ — คลิกแล้วเปิดหน้าต่างหลักที่หน้า "การแจ้งเตือน" (ปิดได้ในหน้าตั้งค่า)
 ''' - บรรทัดล่าง (HN / อายุ) ต่อท้ายด้วยรายการที่ต้องทำเป็นตัวอักษรสีแดง ยาวเกินช่องจะวิ่ง (MarqueeText)
 ''' ใช้ผลชุดเดียวกับตัวเลขบนเมนูของหน้าต่างหลัก (ScreeningService) จึงไม่ตรวจซ้ำสองรอบ
 ''' </summary>
@@ -12,6 +12,7 @@ Partial Public Class NotifierWidget
     ''' <summary>ชื่อสั้นของแต่ละเรื่อง สำหรับข้อความวิ่งบนแถบ</summary>
     Private Shared Function ShortScreeningName(c As ScreeningCheck) As String
         Select Case c.Key
+            Case "dmrem" : Return "ส่งลงทะเบียน DM Remission"
             Case "dmht" : Return "เบาหวาน/ความดัน"
             Case "cxr" : Return "Chest X-Ray"
             Case "hbv" : Return "HBsAg (ตับอักเสบบี)"
@@ -42,9 +43,11 @@ Partial Public Class NotifierWidget
                                 Where(Function(i) i <> "").ToList()
             ' กลุ่มเสี่ยงของ CXR / HCV ไม่ใช่สิ่งที่ต้องทำ ไม่ต้องใส่ในข้อความวิ่ง
             If c.Key = "cxr" OrElse c.Key = "hcv" Then items.Clear()
+            ' DM Remission: ข้อความวิ่งบอกแค่สิ่งที่ต้องทำ (ใบนำทาง + นัด HbA1C)
+            If c.Key = "dmrem" Then items = items.Where(Function(i) Not i.Contains("4,000")).ToList()
             parts.Add(ShortScreeningName(c) & If(items.Count = 0, "", " — " & String.Join(", ", items)))
         Next
-        Return "⚠ ต้องคัดกรอง: " & String.Join("  ·  ", parts)
+        Return "⚠ แจ้งเตือน: " & String.Join("  ·  ", parts)
     End Function
 
     ''' <summary>เปลี่ยนผู้ป่วย = ล้างของคนเก่า แล้วตรวจของคนใหม่เบื้องหลัง (ผลมาทาง OnScreeningUpdated / ตอนรอเสร็จ)</summary>
@@ -77,8 +80,12 @@ Partial Public Class NotifierWidget
         If snap Is Nothing Then
             _screening = Nothing
             _screeningHn = ""
+            avatar.BadgeText = ""
+            tip.SetToolTip(avatar, "")
             Return
         End If
+        avatar.BadgeText = ""
+        tip.SetToolTip(avatar, "")
         If _screeningHn <> snap.Hn Then
             _screening = Nothing
             RefreshScreening(snap)
@@ -86,13 +93,14 @@ Partial Public Class NotifierWidget
         End If
         Dim pending = PendingChecks(_screening)
         If pending.Count = 0 Then Return
+        If AppSession.Display IsNot Nothing AndAlso Not AppSession.Display.ShowAlertsOnBar Then Return
 
         lblMeta.Text &= "     " & ScreeningMarquee(_screening)
         lblMeta.ForeColor = Theme.DangerText
-        Dim chip As New StatusChip($"คัดกรอง {pending.Count}", AlertLevel.Danger, IconKind.ClipboardCheck) With {.Compact = True}
-        _alertChips.Insert(0, chip)
-        _alertTexts.Insert(0, $"ต้องคัดกรอง {pending.Count} เรื่อง")
-        tip.SetToolTip(chip, ScreeningMarquee(_screening).Replace("  ·  ", Environment.NewLine))
+        ' ตัวเลขแจ้งเตือนลอยที่มุมขวาบนของรูปคน (22 ธ.ค. 2569 — เดิมเป็นป้าย "แจ้งเตือน N" ในแถวป้าย)
+        avatar.BadgeText = pending.Count.ToString(Globalization.CultureInfo.InvariantCulture)
+        tip.SetToolTip(avatar, $"แจ้งเตือน {pending.Count} เรื่อง (คลิกเพื่อดู)" & Environment.NewLine &
+                               ScreeningMarquee(_screening).Replace("  ·  ", Environment.NewLine))
     End Sub
 
     ''' <summary>คลิกป้าย "คัดกรอง N" = เปิดหน้าต่างหลักที่หน้า "ที่ต้องคัดกรองในปี"</summary>

@@ -1,5 +1,5 @@
 ﻿''' <summary>
-''' ที่ต้องคัดกรองในปี — รวมสิ่งที่ SYS_VN_PRE_SCRIPT ของ HOSxP เด้ง showmessage ทีละกล่องตอนเลือก VN
+''' การแจ้งเตือน (เดิม "ที่ต้องคัดกรองในปี" เปลี่ยนชื่อ 21 ธ.ค. 2569) — รวมสิ่งที่ SYS_VN_PRE_SCRIPT ของ HOSxP เด้ง showmessage ทีละกล่องตอนเลือก VN
 ''' มาไว้ในหน้าเดียว (เพิ่ม 18 ธ.ค. 2569)
 ''' - คลินิกเบาหวาน/ความดัน: ตา ไต เท้า และ LAB ประจำปี (HtDmCheckLabComplete)
 ''' - กลุ่มเสี่ยงที่ต้องคัดกรอง Chest X-Ray (patientRequiredChestXrayScreening)
@@ -26,7 +26,8 @@ Public Class ScreeningPage
 
         ' แถบเตือนขอบเขตข้อมูล อยู่ใต้แถบสรุป (แทรกลำดับ dock ก่อน pnlSummary = อยู่ถัดลงมา)
         Dim pnlScope As New Panel With {.Dock = DockStyle.Top, .Height = Theme.Scale(Me, 56), .Padding = New Padding(0, 0, 0, 12)}
-        Dim bnScope As New InfoBanner With {.Dock = DockStyle.Fill}
+        ' พื้นเข้ม ตัวอักษรแดงสว่าง (red-400) — แดงเข้มบนพื้นเข้มจะอ่านยาก สีนี้ยังต่างจากพื้นราว 5 เท่า
+        Dim bnScope As New InfoBanner With {.Dock = DockStyle.Fill, .Strong = True, .StrongTextColor = Color.FromArgb(248, 113, 113)}
         bnScope.ShowMessage(ScopeNotice, AlertLevel.Warning, IconKind.Info)
         pnlScope.Controls.Add(bnScope)
         Controls.Add(pnlScope)
@@ -55,7 +56,7 @@ Public Class ScreeningPage
         _requestId += 1
         Dim id = _requestId
         Dim hn = _snap.Hn
-        emptyChecks.ShowBusy("กำลังตรวจ...", "กำลังตรวจรายการที่ต้องคัดกรองในปีงบนี้จาก HOSxP", IconKind.ClipboardCheck)
+        emptyChecks.ShowBusy("กำลังตรวจ...", "กำลังตรวจการแจ้งเตือนของผู้ป่วยจาก HOSxP", IconKind.Bell)
         emptyChecks.Visible = True
         flpChecks.Visible = False
         bnSummary.ShowMessage("กำลังตรวจ...", AlertLevel.Info, IconKind.Clock)
@@ -117,6 +118,7 @@ Public Class ScreeningPage
 
     Private Shared Function CheckIcon(c As ScreeningCheck) As IconKind
         Select Case c.Key
+            Case "dmrem" : Return IconKind.Check
             Case "dmht" : Return IconKind.ClipboardCheck
             Case "cxr" : Return IconKind.Activity
             Case "hbv", "hcv" : Return IconKind.Flask
@@ -129,8 +131,13 @@ Public Class ScreeningPage
 
     Private Sub Render()
         Dim r = _result
-        lblTitle.Text = If(r.FiscalYear = "", "ที่ต้องคัดกรองในปี", $"ที่ต้องคัดกรองในปีงบ {r.FiscalYear}")
+        lblTitle.Text = If(r.FiscalYear = "", "การแจ้งเตือน", $"การแจ้งเตือน · ปีงบ {r.FiscalYear}")
 
+        If r.Checks.Count = 0 Then
+            ShowState("ปิดการแจ้งเตือนไว้ทุกเรื่อง", "เปิดได้ที่เมนู ตั้งค่า › การแจ้งเตือน", IconKind.Bell)
+            bnSummary.ShowMessage("ปิดการแจ้งเตือนไว้ทุกเรื่องบนเครื่องนี้", AlertLevel.Info, IconKind.Info)
+            Return
+        End If
         Dim checks = r.Checks.OrderBy(Function(c) Order(c.Status)).ToList()
         Dim due = checks.Where(Function(c) c.Status = ScreeningStatus.Due OrElse c.Status = ScreeningStatus.Notice).ToList()
         If due.Count = 0 Then

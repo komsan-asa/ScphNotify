@@ -12,13 +12,22 @@ Public Class NcdLabPage
 
     ''' <summary>รายการ LAB 1 แถวบนการ์ด</summary>
     Private Class NcdItem
-        Public Sub New(title As String, match As Func(Of NcdLabResult, Boolean), Optional kind As String = "")
+        Public Sub New(title As String, match As Func(Of NcdLabResult, Boolean), Optional kind As String = "", Optional mapKey As String = "")
             Me.Title = title
             Me.Match = match
             Me.Kind = kind
+            Me.MapKey = mapKey
         End Sub
         Public ReadOnly Property Title As String
         Public ReadOnly Property Match As Func(Of NcdLabResult, Boolean)
+        ''' <summary>หัวข้อในหน้า "จับคู่รหัส" — จับคู่แล้วนับเฉพาะรหัสที่จับคู่ ไม่งั้นใช้ชื่อตาม Match</summary>
+        Public ReadOnly Property MapKey As String
+
+        Public Function IsMatch(r As NcdLabResult) As Boolean
+            Dim map = CodeMappingService.Current
+            If MapKey <> "" AndAlso map.IsMapped(MapKey) Then Return map.Contains(MapKey, r.LabCode)
+            Return Match(r)
+        End Function
         ''' <summary>"egfr" = แสดงระยะ CKD · "cvd" = แถว CVD Risk (ไม่ใช่ผล LAB)</summary>
         Public ReadOnly Property Kind As String
     End Class
@@ -41,26 +50,26 @@ Public Class NcdLabPage
             .Title = "เบาหวาน", .Subtitle = "น้ำตาลในเลือดและไตจากเบาหวาน", .Icon = IconKind.Droplet, .Level = AlertLevel.Info,
             .Items = New List(Of NcdItem) From {
                 New NcdItem("FBS", Function(r) Regex.IsMatch(r.LabName, "^(FBS|Fasting|Blood sugar|Glucose)", RegexOptions.IgnoreCase) AndAlso
-                                               r.LabName.IndexOf("urine", StringComparison.OrdinalIgnoreCase) < 0),
-                New NcdItem("HbA1C", NameIs("HbA1C|Glyco")),
-                New NcdItem("Urine microalbumin", NameIs("malb|micro ?alb|UACR"))}},
+                                               r.LabName.IndexOf("urine", StringComparison.OrdinalIgnoreCase) < 0, mapKey:=MappingCatalog.LabFbs),
+                New NcdItem("HbA1C", NameIs("HbA1C|Glyco"), mapKey:=MappingCatalog.LabHbA1c),
+                New NcdItem("Urine microalbumin", NameIs("malb|micro ?alb|UACR"), mapKey:=MappingCatalog.LabMalb)}},
         New NcdGroup With {
             .Title = "ไขมัน / หัวใจ", .Subtitle = "ไขมันในเลือดและความเสี่ยงโรคหัวใจ", .Icon = IconKind.HeartPulse, .Level = AlertLevel.Danger,
             .Items = New List(Of NcdItem) From {
                 New NcdItem("Cholesterol", Function(r) r.LabName.IndexOf("cholesterol", StringComparison.OrdinalIgnoreCase) >= 0 AndAlso
-                                                       Not Regex.IsMatch(r.LabName, "LDL|HDL|VLDL", RegexOptions.IgnoreCase)),
+                                                       Not Regex.IsMatch(r.LabName, "LDL|HDL|VLDL", RegexOptions.IgnoreCase), mapKey:=MappingCatalog.LabChol),
                 New NcdItem("LDL", Function(r) Regex.IsMatch(r.LabName, "LDL", RegexOptions.IgnoreCase) AndAlso
-                                               Not Regex.IsMatch(r.LabName, "VLDL", RegexOptions.IgnoreCase)),
-                New NcdItem("HDL", NameIs("HDL")),
-                New NcdItem("Triglyceride", NameIs("Triglyceride|^TG$")),
+                                               Not Regex.IsMatch(r.LabName, "VLDL", RegexOptions.IgnoreCase), mapKey:=MappingCatalog.LabLdl),
+                New NcdItem("HDL", NameIs("HDL"), mapKey:=MappingCatalog.LabHdl),
+                New NcdItem("Triglyceride", NameIs("Triglyceride|^TG$"), mapKey:=MappingCatalog.LabTg),
                 New NcdItem("CVD Risk 10 ปี", Function(r) False, "cvd")}},
         New NcdGroup With {
             .Title = "ไต", .Subtitle = "การทำงานของไต", .Icon = IconKind.Kidney, .Level = AlertLevel.Warning,
             .Items = New List(Of NcdItem) From {
                 New NcdItem("Creatinine", Function(r) r.LabCode.Trim() = "1808" OrElse
-                                                      Regex.IsMatch(r.LabName, "^Creatinine( ?\((blood|serum)\))?$", RegexOptions.IgnoreCase)),
-                New NcdItem("eGFR", NameIs("eGFR"), "egfr"),
-                New NcdItem("Potassium", NameIs("^(Potassium|K)\b"))}}}
+                                                      Regex.IsMatch(r.LabName, "^Creatinine( ?\((blood|serum)\))?$", RegexOptions.IgnoreCase), mapKey:=MappingCatalog.LabCreatinine),
+                New NcdItem("eGFR", NameIs("eGFR"), "egfr", mapKey:=MappingCatalog.LabEgfr),
+                New NcdItem("Potassium", NameIs("^(Potassium|K)\b"), mapKey:=MappingCatalog.LabPotassium)}}}
 
     Private _boundKey As String
     Private _snap As PatientSnapshot
@@ -158,7 +167,7 @@ Public Class NcdLabPage
             If item.Kind = "cvd" Then
                 FillCvd(row)
             Else
-                Dim all = _data.Results.Where(item.Match).ToList()
+                Dim all = _data.Results.Where(Function(r) item.IsMatch(r)).ToList()
                 FillLab(row, item, all)
                 If all.Count > 0 Then
                     Dim nameForLink = all(0).LabName

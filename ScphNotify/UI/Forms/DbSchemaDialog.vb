@@ -88,7 +88,9 @@ Public Class DbSchemaDialog
                 Dim owner = If(r.Spec.Owner = DbObjectOwner.App, "ระบบคัดกรอง", "HOSxP")
                 Dim status = r.StatusText
                 If r.Status = DbCheckStatus.MissingColumns AndAlso r.Detail <> "" Then status &= $" ({r.Detail})"
-                Dim idx = dgvResult.Rows.Add(r.Spec.KindText, r.Spec.Name, owner, status, r.Spec.Purpose)
+                ' ฐานข้อมูล (เช่น LAB Gateway) บอกว่าต่อที่ไหน / ติดปัญหาอะไร ไว้หน้าคำอธิบาย
+                Dim purpose = If(r.Spec.Kind = DbObjectKind.Schema AndAlso r.Detail <> "", r.Detail & " · " & r.Spec.Purpose, r.Spec.Purpose)
+                Dim idx = dgvResult.Rows.Add(r.Spec.KindText, r.Spec.Name, owner, status, purpose)
                 dgvResult.Rows(idx).Tag = r
             Next
             dgvResult.ClearSelection()

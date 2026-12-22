@@ -15,7 +15,7 @@
 ; publish.ps1 อ่าน <Version> จาก .vbproj แล้วส่งมาทาง /DAppVersion เลขรุ่นจึงมีที่เดียว
 ; ค่าข้างล่างใช้เฉพาะตอนเปิดไฟล์นี้ใน Inno Setup Compiler แล้วกด Build เอง
 #ifndef AppVersion
-  #define AppVersion "2.1.4.0"
+  #define AppVersion "2.1.8.0"
 #endif
 #ifndef WithSettings
   #define WithSettings "0"

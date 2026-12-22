@@ -13,6 +13,34 @@ Public Class SettingsPage
             {"cbDmColor", tgDm}, {"cbHtColor", tgHt}, {"cbCaseHd", tgHd}, {"cbEgfr", tgEgfr},
             {"cbScreenEyeNepFoot", tgScreen}, {"cbNextOapp", tgAppt}, {"cbFerritin", tgFerritin},
             {"cbOccupational", tgOccupational}}
+        BuildAlertToggles()
+    End Sub
+
+    ''' <summary>
+    ''' หมวด "การแจ้งเตือน" (เพิ่ม 21 ธ.ค. 2569) — เปิด/ปิดแต่ละเรื่องในเมนูการแจ้งเตือน และป้าย/ข้อความวิ่งบนแถบย่อ
+    ''' เก็บใน app_storage แยกตามเครื่องเหมือนค่าอื่น (key = "al" + key ของเรื่อง) · สร้างในโค้ดต่อท้ายรายการเดิม
+    ''' </summary>
+    Private Sub BuildAlertToggles()
+        Dim header As New Label With {
+            .AutoSize = True, .Text = "การแจ้งเตือน", .Font = lblGroupLab.Font, .ForeColor = lblGroupLab.ForeColor,
+            .Margin = lblGroupLab.Margin}
+        flpDisplay.Controls.Add(header)
+        Dim items As New List(Of Tuple(Of String, String, String)) From {
+            Tuple.Create(DisplayPreferences.AlertOnBarKey, "แสดงบนแถบย่อ", "ป้าย ""แจ้งเตือน N"" และข้อความวิ่งบนแถบสถานะ"),
+            Tuple.Create("aldmrem", "ส่งลงทะเบียน DM Remission", "เบาหวาน HbA1C < 6.5 และหยุดยาได้หมด · ติดตาม HbA1C ครบ 3 เดือน"),
+            Tuple.Create("aldmht", "ตรวจประจำปี คลินิกเบาหวาน / ความดัน", "ตา ไต เท้า และ LAB ประจำปีงบ (HtDmCheckLabComplete)"),
+            Tuple.Create("alcxr", "คัดกรอง Chest X-Ray", "กลุ่มเสี่ยง 8 กลุ่มที่ยังไม่ได้ถ่ายในปีงบนี้"),
+            Tuple.Create("alhbv", "ไวรัสตับอักเสบบี (HBsAg)", "เกิดก่อนปี พ.ศ. 2535 ตรวจ 1 ครั้งตลอดชีวิต"),
+            Tuple.Create("alhcv", "ไวรัสตับอักเสบซี (Anti-HCV)", "เกิดก่อนปี พ.ศ. 2535 และกลุ่มเสี่ยงตรวจทุกปี"),
+            Tuple.Create("alclozapine", "ยา Clozapine — ตรวจ CBC", "ได้ยา Clozapine แต่ยังไม่ได้ตรวจ CBC ในรอบปี"),
+            Tuple.Create("alhbtyping", "Hb Typing", "ข้อความแจ้งจากฟังก์ชัน labHbTyping"),
+            Tuple.Create("alpsych", "คลินิกจิตเวช — ทำร้ายตนเอง", "ข้อความแจ้งจากฟังก์ชัน PsychiatricClinicCheckHurtYourself")}
+        For Each it In items
+            Dim tg As New ToggleSwitch With {
+                .Text = it.Item2, .Description = it.Item3, .Size = tgFerritin.Size, .Margin = tgFerritin.Margin}
+            flpDisplay.Controls.Add(tg)
+            _toggles(it.Item1) = tg
+        Next
     End Sub
 
     Public Sub BindPatient(snapshot As PatientSnapshot) Implements IPatientPage.BindPatient

@@ -27,11 +27,11 @@
     <Description>ระบบแจ้งเตือนข้อมูลผู้ป่วยจาก HOSxP สำหรับจุดบริการ</Description>
     <Copyright>SCPH</Copyright>
     <!-- เลขรุ่นมีที่เดียวคือตรงนี้ publish.ps1 อ่านค่านี้ไปตั้งชื่อไฟล์ตัวติดตั้ง -->
-    <Version>2.1.4.0</Version>
+    <Version>2.1.8.0</Version>
     <!-- เวลา build ฝังลงใน assembly (อ่านใน AppSession.BuildTime) — ใช้แสดงวันเวลาของเวอร์ชันบนหัวหน้าต่าง -->
     <BuildTimeStamp>$([System.DateTime]::Now.ToString("yyyy-MM-ddTHH:mm:ss"))</BuildTimeStamp>
-    <AssemblyVersion>2.1.4.0</AssemblyVersion>
-    <FileVersion>2.1.4.0</FileVersion>
+    <AssemblyVersion>2.1.8.0</AssemblyVersion>
+    <FileVersion>2.1.8.0</FileVersion>
 
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>

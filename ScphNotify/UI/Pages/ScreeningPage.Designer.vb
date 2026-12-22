@@ -65,7 +65,7 @@ Partial Class ScreeningPage
         lblSubtitle.Name = "lblSubtitle"
         lblSubtitle.Size = New Size(400, 17)
         lblSubtitle.TabIndex = 1
-        lblSubtitle.Text = "Annual Screening · สิ่งที่ผู้ป่วยต้องได้รับการตรวจหรือคัดกรองในปีงบประมาณนี้"
+        lblSubtitle.Text = "Alerts · สิ่งที่ต้องตรวจ คัดกรอง หรือส่งต่อ ในปีงบประมาณนี้ · เปิด/ปิดแต่ละเรื่องได้ที่หน้าตั้งค่า"
         '
         'lblTitle
         '
@@ -76,7 +76,7 @@ Partial Class ScreeningPage
         lblTitle.Name = "lblTitle"
         lblTitle.Size = New Size(220, 30)
         lblTitle.TabIndex = 0
-        lblTitle.Text = "ที่ต้องคัดกรองในปี"
+        lblTitle.Text = "การแจ้งเตือน"
         '
         'pnlSummary
         '

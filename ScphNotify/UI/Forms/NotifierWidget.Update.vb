@@ -11,6 +11,7 @@ Partial Public Class NotifierWidget
 
     Private _menuUpdate As ToolStripMenuItem
     Private _updateTickCount As Integer
+    Private _updateFirstTickDone As Boolean
     Private _updatePromptedKey As String = ""
     Private _updateBalloonKey As String = ""
     Private _updateDialogOpen As Boolean
@@ -51,11 +52,14 @@ Partial Public Class NotifierWidget
         _updatesAttached = False
     End Sub
 
-    ''' <summary>เรียกจาก OnCountdown ทุกวินาที — ส่งต่อให้ kit ทุก 60 วินาที (kit ตัดสินเองว่าถึงเวลาตรวจหรือยัง)</summary>
+    ''' <summary>เรียกจาก OnCountdown ทุกวินาที — ครั้งแรกส่งให้ kit 20 วินาทีหลังเปิด (ตรวจทุกครั้งที่เปิดโปรแกรมใหม่)
+    ''' จากนั้นทุก 60 วินาที (kit ตัดสินเองว่าถึงรอบ checkEveryMinutes หรือยัง)</summary>
     Private Sub UpdateTick()
         _updateTickCount += 1
-        If _updateTickCount < 60 Then Return
+        Dim due = If(_updateFirstTickDone, 60, UpdateService.FirstCheckDelaySeconds + 1)
+        If _updateTickCount < due Then Return
         _updateTickCount = 0
+        _updateFirstTickDone = True
         Dim u = AppUpdate.Service
         If u Is Nothing Then Return
         Dim t = u.TickAsync(Date.Now)

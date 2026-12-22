@@ -31,7 +31,7 @@ Namespace AutoUpdate
             MinimizeBox = False
             ShowInTaskbar = False
             StartPosition = FormStartPosition.CenterParent
-            ClientSize = New Size(520, 300)
+            ClientSize = New Size(520, 318)
             Font = New Font("Segoe UI", 10.0F)
             AutoScaleMode = AutoScaleMode.Dpi
 
@@ -55,13 +55,13 @@ Namespace AutoUpdate
 
             Dim hint As New Label() With {
                 .Text = "ติดตั้งแล้วโปรแกรมจะปิดและเปิดใหม่เอง (Windows จะขอสิทธิ์ผู้ดูแลระบบ 1 ครั้ง)",
-                .AutoSize = False, .Location = New Point(16, 222), .Size = New Size(488, 22), .ForeColor = SystemColors.GrayText
+                .AutoSize = False, .Location = New Point(16, 222), .Size = New Size(488, 42), .ForeColor = SystemColors.GrayText
             }
             Controls.Add(hint)
 
-            _install = New Button() With {.Text = "ติดตั้งและเปิดใหม่", .Size = New Size(170, 34), .Location = New Point(16, 254), .DialogResult = DialogResult.Yes}
-            _later = New Button() With {.Text = "ไว้ทีหลัง", .Size = New Size(110, 34), .Location = New Point(276, 254), .DialogResult = DialogResult.No}
-            _skip = New Button() With {.Text = "ข้ามรุ่นนี้", .Size = New Size(110, 34), .Location = New Point(394, 254), .DialogResult = DialogResult.Ignore}
+            _install = New Button() With {.Text = "ติดตั้งและเปิดใหม่", .Size = New Size(170, 34), .Location = New Point(16, 272), .DialogResult = DialogResult.Yes}
+            _later = New Button() With {.Text = "ไว้ทีหลัง", .Size = New Size(110, 34), .Location = New Point(276, 272), .DialogResult = DialogResult.No}
+            _skip = New Button() With {.Text = "ข้ามรุ่นนี้", .Size = New Size(110, 34), .Location = New Point(394, 272), .DialogResult = DialogResult.Ignore}
             Controls.AddRange(New Control() {_install, _later, _skip})
             AcceptButton = _install
             If forced Then

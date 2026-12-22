@@ -15,6 +15,7 @@ Partial Public Class NotifierWidget
     Private _menuOccupational As ToolStripMenuItem
     Private _menuDbConfig As ToolStripMenuItem
     Private _menuOverview As ToolStripMenuItem
+    Private _menuMapping As ToolStripMenuItem
     Private _menuResetBar As ToolStripMenuItem
     Private _menuHide As ToolStripMenuItem
     Private _menuExit As ToolStripMenuItem
@@ -74,6 +75,11 @@ Partial Public Class NotifierWidget
         _menuDbConfig = New ToolStripMenuItem("ตั้งค่าการเชื่อมต่อฐานข้อมูล…") With {.ShortcutKeyDisplayString = "Ctrl+F6"}
         AddHandler _menuDbConfig.Click, Sub() DbConfigDialog.ShowConfig(DialogOwner())
         _menu.Items.Add(_menuDbConfig)
+
+        ' จับคู่รหัส LAB / ยา / คลินิก ของโรงพยาบาล (ผู้ดูแลระบบ)
+        _menuMapping = New ToolStripMenuItem("จับคู่รหัส LAB / ยา / คลินิก…")
+        AddHandler _menuMapping.Click, Sub() CodeMappingDialog.ShowMapping(DialogOwner())
+        _menu.Items.Add(_menuMapping)
 
         _menuOverview = New ToolStripMenuItem("ตารางรวมทุกระบบ (Automated-Testing)…")
         AddHandler _menuOverview.Click, Sub() MenuOverviewClick()
@@ -156,6 +162,7 @@ Partial Public Class NotifierWidget
         SetMenuIcon(_menuLogin, If(admin, IconKind.Logout, IconKind.User), px, icon)
         SetMenuIcon(_menuOccupational, IconKind.Briefcase, px, icon)
         SetMenuIcon(_menuDbConfig, IconKind.Database, px, icon)
+        SetMenuIcon(_menuMapping, IconKind.Filter, px, icon)
         SetMenuIcon(_menuOverview, IconKind.Table, px, icon)
         If _menuUpdate IsNot Nothing Then SetMenuIcon(_menuUpdate, IconKind.Download, px, icon)
         SetMenuIcon(_menuResetBar, IconKind.ChevronUp, px, icon)

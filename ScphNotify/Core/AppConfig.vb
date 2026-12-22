@@ -195,8 +195,49 @@ Public Class DialysisSettings
     End Function
 End Class
 
+''' <summary>
+''' ฐานข้อมูล LAB Gateway (hosxp_gateway) — ใช้แสดงธงค่าผิดปกติ (H/L) ในหน้าผล LAB (เพิ่ม 22 ธ.ค. 2569)
+'''   same     = อยู่บน MySQL เครื่องเดียวกับฐาน hos (ค่าเดิม — ใช้ชื่อฐาน SchemaName ผ่านการเชื่อมต่อของ hos)
+'''   separate = อยู่คนละเครื่อง — ต่อแยกด้วยค่าใน Connection
+'''   off      = ไม่ใช้ (หน้าผล LAB ไม่มีธง)
+''' ต่อไม่ได้ทุกกรณี: หน้าผล LAB ยังแสดงผลตามปกติ แค่ไม่มีธง
+''' </summary>
+Public Class GatewaySettings
+    Public Const ModeSame As String = "same"
+    Public Const ModeSeparate As String = "separate"
+    Public Const ModeOff As String = "off"
+
+    Public Property Mode As String = ModeSame
+    ''' <summary>ชื่อฐานข้อมูลเมื่ออยู่เครื่องเดียวกับ hos</summary>
+    Public Property SchemaName As String = "hosxp_gateway"
+    ''' <summary>การเชื่อมต่อเมื่ออยู่คนละเครื่อง (รหัสผ่านเข้ารหัส DPAPI เหมือนฐาน hos)</summary>
+    Public Property Connection As New DatabaseSettings With {.Server = "", .Database = "hosxp_gateway", .ConnectTimeoutSeconds = 5, .CommandTimeoutSeconds = 15}
+
+    Public Function IsSeparate() As Boolean
+        Return String.Equals(Mode, ModeSeparate, StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    Public Function IsOff() As Boolean
+        Return String.Equals(Mode, ModeOff, StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    ''' <summary>ชื่อฐานที่ใส่ใน SQL ได้ปลอดภัย (ตัวอักษร ตัวเลข _ $ เท่านั้น)</summary>
+    Public Function SafeSchemaName() As String
+        Dim s = System.Text.RegularExpressions.Regex.Replace(If(SchemaName, ""), "[^A-Za-z0-9_$]", "")
+        Return If(s = "", "hosxp_gateway", s)
+    End Function
+
+    Public Function Clone() As GatewaySettings
+        Dim c = DirectCast(MemberwiseClone(), GatewaySettings)
+        c.Connection = If(Connection, New DatabaseSettings()).Clone()
+        Return c
+    End Function
+End Class
+
 Public Class AppSettings
     Public Property Database As New DatabaseSettings()
+    ''' <summary>ฐานข้อมูล LAB Gateway (hosxp_gateway) — ดู GatewaySettings</summary>
+    Public Property Gateway As New GatewaySettings()
     Public Property Security As New SecuritySettings()
     Public Property LabHemodialysis As New LabHemodialysisSettings()
     Public Property Dialysis As New DialysisSettings()
@@ -269,6 +310,8 @@ Public NotInheritable Class AppConfig
         Next
         If result Is Nothing Then result = New AppSettings()
         If result.Database Is Nothing Then result.Database = New DatabaseSettings()
+        If result.Gateway Is Nothing Then result.Gateway = New GatewaySettings()
+        If result.Gateway.Connection Is Nothing Then result.Gateway.Connection = New DatabaseSettings With {.Server = "", .Database = "hosxp_gateway"}
         If result.Security Is Nothing Then result.Security = New SecuritySettings()
         If result.LabHemodialysis Is Nothing Then result.LabHemodialysis = New LabHemodialysisSettings()
         result.LabHemodialysis.MaxDates = Math.Max(1, Math.Min(60, result.LabHemodialysis.MaxDates))
@@ -290,6 +333,10 @@ Public NotInheritable Class AppConfig
         Dim db = _current.Database
         If String.IsNullOrEmpty(db.PasswordProtected) AndAlso Not String.IsNullOrEmpty(db.Password) Then
             db.SetPassword(db.Password)
+        End If
+        Dim gw = _current.Gateway?.Connection
+        If gw IsNot Nothing AndAlso String.IsNullOrEmpty(gw.PasswordProtected) AndAlso Not String.IsNullOrEmpty(gw.Password) Then
+            gw.SetPassword(gw.Password)
         End If
         File.WriteAllText(UserFilePath, JsonSerializer.Serialize(_current, JsonOptions()), Encoding.UTF8)
     End Sub

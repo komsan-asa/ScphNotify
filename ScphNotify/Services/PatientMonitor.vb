@@ -308,40 +308,62 @@ Public NotInheritable Class SnapshotLoader
         Return Await LoadDetailsAsync(repo, s)
     End Function
 
+    ''' <summary>
+    ''' โหลดรายละเอียดผู้ป่วย — ปรับ 21 ธ.ค. 2569:
+    '''   - เริ่มตรวจ "การแจ้งเตือน" ทันทีที่รู้ HN คู่ขนานไปกับการโหลดข้อมูลส่วนอื่น (เดิมรอโหลดเสร็จทั้งก้อนก่อน)
+    '''   - ข้อมูลแต่ละส่วนดึงพร้อมกัน (เดิมทีละคำสั่งต่อกัน 15–20 คำสั่ง) — แต่ละส่วนเปิดการเชื่อมต่อของตัวเอง
+    ''' ทำงานบน UI thread (ตัวจับเวลาของ PatientMonitor) continuation จึงกลับมาที่ thread เดียว เพิ่มลง warn ได้ไม่ชนกัน
+    ''' </summary>
     Private Shared Async Function LoadDetailsAsync(repo As IHosRepository, s As PatientSnapshot) As Task(Of PatientSnapshot)
         Dim hn = s.Hn
         Dim warn As New List(Of String)
 
-        s.CaseHd = Await SafeAsync(Function() repo.GetCaseHdAsync(hn), "", "Case HD", warn)
-        s.ScreeningText = ClinicalRules.CleanScreeningText(Await SafeAsync(Function() repo.GetScreeningTextAsync(hn), "", "ตรวจคัดกรอง ตา ไต เท้า", warn))
-        s.EgfrResults = Await SafeAsync(Function() repo.GetEgfrBelow60Async(hn), New List(Of String), "eGFR", warn)
-        s.HasDmDiagnosis = Await SafeAsync(Function() repo.HasDmDiagnosisAsync(hn), False, "DM Dx", warn)
-        s.HasHtDiagnosis = Await SafeAsync(Function() repo.HasHtDiagnosisAsync(hn), False, "HT Dx", warn)
-        s.NextAppointments = Await SafeAsync(Function() repo.GetNextAppointmentsAsync(hn), New List(Of String), "นัดครั้งถัดไป", warn)
-        s.CvdRisk = Await SafeAsync(Function() repo.GetCvdRiskAsync(hn), New List(Of CvdRiskEntry), "CVD Risk", warn)
-        s.FerritinResults = Await SafeAsync(Function() repo.GetFerritinAsync(hn), New List(Of String), "Ferritin", warn)
+        ' การแจ้งเตือน: เริ่มเลย ผลจำไว้ใน ScreeningService ด้วยกุญแจ HN + LoadedAt ของ snapshot นี้
+        ' พอ PatientChanged ออกไป เมนู/แถบย่อขอผลด้วยกุญแจเดียวกันก็ได้งานที่วิ่งอยู่แล้ว (หรือเสร็จแล้ว) ไม่ตรวจซ้ำ
+        Try
+            Dim prefetch = ScreeningService.GetAsync(s)   ' ไม่รอ — ให้วิ่งคู่ขนาน
+        Catch
+        End Try
 
-        ' การลงทะเบียนคลินิก (ตรวจเฉพาะผู้ที่มีการวินิจฉัย เหมือนเดิม)
-        If s.HasDmDiagnosis Then
-            s.DmClinicRegistered = Await SafeAsync(Function() repo.IsClinicMemberAsync(hn, AppSession.DmClinicCode), True, "คลินิก DM", warn)
-        End If
-        If s.HasHtDiagnosis Then
-            s.HtClinicRegistered = Await SafeAsync(Function() repo.IsClinicMemberAsync(hn, AppSession.HtClinicCode), True, "คลินิก HT", warn)
-        End If
+        Dim tCaseHd = SafeAsync(Function() repo.GetCaseHdAsync(hn), "", "Case HD", warn)
+        Dim tScreen = SafeAsync(Function() repo.GetScreeningTextAsync(hn), "", "ตรวจคัดกรอง ตา ไต เท้า", warn)
+        Dim tEgfr = SafeAsync(Function() repo.GetEgfrBelow60Async(hn), New List(Of String), "eGFR", warn)
+        Dim tDm = SafeAsync(Function() repo.HasDmDiagnosisAsync(hn), False, "DM Dx", warn)
+        Dim tHt = SafeAsync(Function() repo.HasHtDiagnosisAsync(hn), False, "HT Dx", warn)
+        Dim tAppt = SafeAsync(Function() repo.GetNextAppointmentsAsync(hn), New List(Of String), "นัดครั้งถัดไป", warn)
+        Dim tCvd = SafeAsync(Function() repo.GetCvdRiskAsync(hn), New List(Of CvdRiskEntry), "CVD Risk", warn)
+        Dim tFerritin = SafeAsync(Function() repo.GetFerritinAsync(hn), New List(Of String), "Ferritin", warn)
 
+        ' ส่วนที่ขึ้นกับการวินิจฉัย DM / HT — รอสองค่านี้ก่อน แล้วยิงพร้อมกันอีกชุด
+        s.HasDmDiagnosis = Await tDm
+        s.HasHtDiagnosis = Await tHt
+        Dim tDmClinic = If(s.HasDmDiagnosis, SafeAsync(Function() repo.IsClinicMemberAsync(hn, CodeMappingService.FirstCode(MappingCatalog.ClinicDm, AppSession.DmClinicCode)), True, "คลินิก DM", warn), Task.FromResult(True))
+        Dim tHtClinic = If(s.HasHtDiagnosis, SafeAsync(Function() repo.IsClinicMemberAsync(hn, CodeMappingService.FirstCode(MappingCatalog.ClinicHt, AppSession.HtClinicCode)), True, "คลินิก HT", warn), Task.FromResult(True))
         ' qualify (DM/HT Green) — คงตรรกะเดิม ดู ClinicalRules
+        Dim tDq(5) As Task(Of String)
+        For i = 1 To 5
+            Dim idx = i
+            tDq(i) = If(s.HasDmDiagnosis,
+                        SafeAsync(Function() repo.GetDmQualifyAsync(hn, idx), " ", $"DM qualify {idx}", warn),
+                        Task.FromResult($"not_in_qualify_0{idx}"))
+        Next
+        Dim tHq1 = If(s.HasHtDiagnosis,
+                      SafeAsync(Function() repo.GetHtQualify01Async(hn), " ", "HT qualify 1", warn),
+                      Task.FromResult("not_in_qualify_01"))
+
+        s.CaseHd = Await tCaseHd
+        s.ScreeningText = ClinicalRules.CleanScreeningText(Await tScreen)
+        s.EgfrResults = Await tEgfr
+        s.NextAppointments = Await tAppt
+        s.CvdRisk = Await tCvd
+        s.FerritinResults = Await tFerritin
+        s.DmClinicRegistered = Await tDmClinic
+        s.HtClinicRegistered = Await tHtClinic
         Dim dq(5) As String
         For i = 1 To 5
-            If s.HasDmDiagnosis Then
-                Dim idx = i
-                dq(i) = Await SafeAsync(Function() repo.GetDmQualifyAsync(hn, idx), " ", $"DM qualify {i}", warn)
-            Else
-                dq(i) = $"not_in_qualify_0{i}"
-            End If
+            dq(i) = Await tDq(i)
         Next
-        Dim hq1 = If(s.HasHtDiagnosis,
-                     Await SafeAsync(Function() repo.GetHtQualify01Async(hn), " ", "HT qualify 1", warn),
-                     "not_in_qualify_01")
+        Dim hq1 = Await tHq1
         s.IsDmGreen = ClinicalRules.IsDmGreen(s.HasDmDiagnosis, dq(1), dq(2), dq(3), dq(4), dq(5))
         s.IsHtGreen = ClinicalRules.IsHtGreen(s.HasHtDiagnosis, hq1, "", "", "", "")
 
